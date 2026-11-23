@@ -3,7 +3,7 @@
  * Loads the fully-offline single-file app (app/index.html, all data embedded).
  * No network is required at runtime; the optional "⏱ live ETA" button only
  * works when a connection is available and fails gracefully offline. */
-const { app, BrowserWindow, Menu } = require('electron');
+const { app, BrowserWindow, Menu, shell } = require('electron');
 const path = require('path');
 
 function createWindow() {
@@ -23,6 +23,14 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  /* external links (Snapp/Tapsi etc.) → default browser; app stays on the offline page */
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); }
+  });
 }
 
 app.whenReady().then(() => {

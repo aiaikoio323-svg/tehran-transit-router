@@ -6,6 +6,9 @@ const SET = Object.assign({ radius: 800, walkMps: 1.2, transferPenalty: 4, busKm
   JSON.parse(localStorage.getItem('ty_settings') || '{}'));
 const saveSettings = () => localStorage.setItem('ty_settings', JSON.stringify(SET));
 
+/* time mode: 'dep' — planning by departure time | 'arr' — by desired arrival time */
+let TIME_MODE = localStorage.getItem('ty_timemode') || 'dep';
+
 const $ = s => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag);
   if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -139,6 +142,20 @@ function updateDayBadge() {
 ['#inp-date', '#inp-time'].forEach(s => $(s).addEventListener('change', updateDayBadge));
 $('#btn-now').addEventListener('click', () => { initDateTime(); toast('زمان روی «الان» تنظیم شد'); });
 
+/* ---------- time mode: ساعت حرکت / ساعت رسیدن ---------- */
+function syncTimeMode() {
+  document.querySelectorAll('#set-timemode button').forEach(b =>
+    b.classList.toggle('active', b.dataset.v === TIME_MODE));
+  $('#time-label').textContent = TIME_MODE === 'arr' ? 'ساعت رسیدن (مطلوب)' : 'زمان حرکت';
+}
+$('#set-timemode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  TIME_MODE = b.dataset.v;
+  localStorage.setItem('ty_timemode', TIME_MODE);
+  syncTimeMode();
+  toast(TIME_MODE === 'arr' ? 'حالت «ساعت رسیدن»: ساعت دلخواه را بزنید تا آخرین زمان حرکت را بگوییم' : 'حالت «ساعت حرکت» فعال شد');
+});
+
 /* ---------- plan ---------- */
 $('#btn-plan').addEventListener('click', () => {
   if (!state.origin) return toast('ابتدا مبدأ را انتخاب کنید');
@@ -150,26 +167,98 @@ $('#btn-plan').addEventListener('click', () => {
     Math.abs(state.origin.lon - state.dest.lon) < 1e-4;
   if (sameNode || samePoint) return toast('مبدأ و مقصد یکسان‌اند — مقصد دیگری انتخاب کنید');
   const t0 = performance.now();
-  const options = planAll(state.origin, state.dest,
-    { startMin: chosenStart(), day: chosenDay(),
-      transferPenalty: SET.transferPenalty, busKmh: SET.busKmh });
+  const common = { transferPenalty: SET.transferPenalty, busKmh: SET.busKmh };
+  let options, note = null;
+  if (TIME_MODE === 'arr') {
+    const res = planArriveBy(state.origin, state.dest, chosenStart(), chosenDay(), common);
+    options = res.options;
+    note = res.options.length ? res : 'no_service';
+  } else {
+    options = planAll(state.origin, state.dest,
+      Object.assign({ startMin: chosenStart(), day: chosenDay() }, common));
+  }
   const ms = Math.round(performance.now() - t0);
   state.options = options; state.selected = options.length ? 0 : -1;
-  renderResults(ms);
+  renderResults(ms, note);
   if (options.length) drawRouteOnMap(options[0]);
 });
+
+/* ---------- arrival mode: latest departure that arrives by target ----------
+   Strategy: find ONE feasible departure (anchor), then bisect between it and
+   the target time for the latest departure that still makes it. (Probing near
+   minute 0 is useless: the router's 260-min horizon prunes all states before
+   the first morning service.) */
+function planArriveBy(origin, dest, targetMin, day, common) {
+  const run = dep => planAll(origin, dest, Object.assign({ startMin: dep, day }, common));
+  const ok = opts => opts.length && opts[0].endMin <= targetMin;
+  /* ceiling: leaving at the arrival time itself only works for a pure-walk trip */
+  const ceil = run(targetMin);
+  if (ok(ceil)) return { options: ceil, departMin: targetMin };
+  /* anchor: any feasible departure (typical transit trips are ≤ 4h) */
+  let anchor = null;
+  for (const off of [60, 120, 240, 259]) {
+    const p = Math.max(0, targetMin - off);
+    const opts = run(p);
+    if (ok(opts)) { anchor = { departMin: p, options: opts }; break; }
+  }
+  if (!anchor) return { options: [], departMin: null };
+  /* bisection: latest feasible departure in (anchor.dep, targetMin) */
+  let a = anchor.departMin, b = targetMin, best = anchor;
+  for (let i = 0; i < 8 && b - a > 1; i++) {
+    const mid = (a + b) >> 1;
+    const opts = run(mid);
+    if (ok(opts)) { best = { departMin: mid, options: opts }; a = mid; } else b = mid;
+  }
+  return best;
+}
+
+/* peak-traffic risk: trip window overlapping 7-9 / 16-19 on working days */
+function peakRisk(day, startMin, totalMin) {
+  if (day === 'fri') return false;
+  const b = startMin + totalMin;
+  return (startMin < 9*60 && 7*60 < b) || (startMin < 19*60 && 16*60 < b);
+}
+
+/* taxi / ride-hailing alternative card (offline estimate, online apps) */
+function taxiCard() {
+  const c1 = nodeCoord(state.origin), c2 = nodeCoord(state.dest);
+  if (!c1 || !c2) return null;
+  const d = hav(c1[1], c1[0], c2[1], c2[0]);
+  if (d < 800) return null;
+  const roadKm = d * 1.35 / 1000;
+  const min = Math.round(roadKm / 25 * 60 + 3);
+  const card = el('div', 'taxi-card');
+  card.innerHTML = `<div class="taxi-head"><span class="t">🚕 تاکسی / اسنپ / تپسی</span>
+    <span class="badge b-walk">بدون انتظار و تعویض</span></div>
+    <div class="taxi-meta">مسافت جاده‌ای حدود ${faDigits(roadKm.toFixed(1))} کیلومتر · زمان سفر تخمینی ${faDigits(min)} دقیقه (بدون احتساب ترافیک سنگین)</div>
+    <div class="taxi-links">
+      <a class="chip" href="https://app.snapp.ir/" target="_blank" rel="noopener">اسنپ</a>
+      <a class="chip" href="https://app.tapsi.ir/" target="_blank" rel="noopener">تپسی</a>
+      <span class="taxi-note">کرایه را در خود اپ ببینید — باز کردن اپ‌ها نیازمند اینترنت است.</span>
+    </div>`;
+  return card;
+}
 function legPoints(L) {
   if (L.type === 'walk') return [];
   if (L.type === 'bus') return (L.codes || []).map(c => B.byCode.get(c)).filter(Boolean)
     .map(s => [s.lon, s.lat]);
   return (L.ids || []).map(id => M.byId.get(id)).filter(Boolean).map(s => [s.lon, s.lat]);
 }
-function renderResults(msTaken) {
+function renderResults(msTaken, note) {
   const box = $('#results'); box.innerHTML = '';
   if (!state.options.length) {
     box.appendChild(el('div', 'res-empty',
-      'مسیری با وسایل نقلیه عمومی یافت نشد.<br>شاید سرویس در این ساعت فعال نیست — ساعت دیگری را امتحان کنید، یا شعاع دسترسی را در تنظیمات بیشتر کنید.'));
+      note === 'no_service'
+        ? 'با حمل‌ونقل عمومی نمی‌توان تا این ساعت به مقصد رسید.<br>ساعت رسیدن دیرتری را امتحان کنید، یا همین مسیر را در حالت «ساعت حرکت» ببینید.'
+        : 'مسیری با وسایل نقلیه عمومی یافت نشد.<br>شاید سرویس در این ساعت فعال نیست — ساعت دیگری را امتحان کنید، یا شعاع دسترسی را در تنظیمات بیشتر کنید.'));
     return;
+  }
+  /* arrival-mode note: latest departure for the desired arrival time */
+  if (note && note !== 'no_service' && note.departMin != null) {
+    const target = chosenStart();
+    box.appendChild(el('div', 'arrive-note',
+      `⏰ برای رسیدن تا ساعت <b>${fmtHM(target)}</b>، حداکثر ساعت <b>${fmtHM(note.departMin)}</b> حرکت کنید` +
+      ` (این مسیر حدود ${fmtHM(note.options[0].endMin)} می‌رسد). تخمینی — چند دقیقه زودتر بروید.`));
   }
   const tabs = el('div', 'opt-tabs');
   state.options.forEach((o, i) => {
@@ -185,7 +274,15 @@ function renderResults(msTaken) {
     tabs.appendChild(chip);
   });
   box.appendChild(tabs);
+  const saveRow = el('div', 'row gap');
+  saveRow.style.justifyContent = 'flex-start';
+  const saveBtn = el('button', 'chip', '⭐ ذخیره این مسیر');
+  saveBtn.addEventListener('click', openSaveDialog);
+  saveRow.appendChild(saveBtn);
+  box.appendChild(saveRow);
   renderTimeline(state.options[0]);
+  const tx = taxiCard();
+  if (tx) box.appendChild(tx);
   if (msTaken > 60) toast('زمان محاسبه: ' + faDigits(msTaken) + ' میلی‌ثانیه');
 }
 function renderTimeline(o) {
@@ -208,6 +305,9 @@ function renderTimeline(o) {
      </div>`));
   card.appendChild(segBar);
   card.appendChild(el('div', 'opt-arrive', `برچسب: ${o.label} — طبق زمان‌بندی ${DAY_LABEL[chosenDay()]}`));
+  if (peakRisk(chosenDay(), o.startMin, o.totalMin))
+    card.appendChild(el('div', 'peak-warn',
+      '⚠ بخشی از این سفر در ساعات پیک تهران (۷ تا ۹ و ۱۶ تا ۱۹) است؛ اتوبوس‌ها ممکن است کندتر حرکت کنند و زودتر از موعد در ایستگاه باشید.'));
   box.appendChild(card);
 
   /* timeline legs */
@@ -235,12 +335,16 @@ function renderTimeline(o) {
         (L.depT != null ? ` — حرکت ${fmtHM(L.depT)}` : '') +
         ` — رسیدن ${fmtHM(L.endMin)} · ${faDigits(L.stops ? Math.max(0, L.stops.length - 1) : 0)} ایستگاه</div>`;
     } else {
+      const brtBadge = isBRT(L.routeIdx) ? '<span class="badge b-brt">تندرو BRT</span>' : '';
       title = `<span class="linebadge" style="background:#8a5a13">🚌 ${faDigits(L.code || '')}</span>
+        ${brtBadge}
         <span class="t">اتوبوس به ${escapeHtml(L.dest || '')}</span>`;
       const a = L.stops && L.stops[0], b = L.stops && L.stops[L.stops.length - 1];
       title += `<div class="leg-time">از <b>${escapeHtml(a || '')}</b> به <b>${escapeHtml(b || '')}</b>` +
         (L.depT != null ? ` — حرکت ${fmtHM(L.depT)}` : '') +
         ` — رسیدن ${fmtHM(L.endMin)} · ${faDigits(L.stops ? Math.max(0, L.stops.length - 1) : 0)} ایستگاه</div>`;
+      const tt = (BTT.get(L.routeIdx) || {})[chosenDay()] || BTT_DEFAULT;
+      title += `<div class="svc-info">سرویس این خط از ${fmtHM(tt.first)} تا ${fmtHM(tt.last)} · حدود هر ${faDigits(tt.gap)} دقیقه</div>`;
     }
     body.appendChild(el('div', 'leg-title', title));
     if (L.type !== 'walk' && L.stops && L.stops.length > 2) {
@@ -261,7 +365,7 @@ function renderTimeline(o) {
         body.appendChild(fac);
       }
     }
-    /* live ETA button (online bonus) */
+    /* live ETA button (online bonus, optional 30s auto-refresh) */
     if (L.type !== 'walk') {
       const etaTarget = L.type === 'bus'
         ? { kind:'bus', code: L.codes && L.codes[0] }
@@ -274,17 +378,31 @@ function renderTimeline(o) {
         const etaBox = el('div', 'eta-box hidden');
         btn.addEventListener('click', async () => {
           if (!etaBox.classList.contains('hidden')) {
-            etaBox.classList.add('hidden'); return;
-          }
-          etaBox.classList.remove('hidden');
-          etaBox.innerHTML = '<div class="eta-loading">در حال دریافت…</div>';
-          const res = await fetchLiveETA(etaTarget);
-          etaBox.innerHTML = '';
-          if (!res || !res.length) {
-            etaBox.innerHTML = '<div class="eta-loading">زمان زنده‌ای گزارش نشد (شاید خارج سرویس یا آفلاین هستید)</div>';
+            etaBox.classList.add('hidden');
             return;
           }
-          res.forEach(r => etaBox.appendChild(r));
+          etaBox.classList.remove('hidden');
+          await refreshETAInto(etaBox, etaTarget);
+          const foot = el('div', 'eta-foot');
+          const auto = el('button', 'chip eta-auto', '↻ خودکار (هر ۳۰ ثانیه)');
+          auto.addEventListener('click', () => {
+            if (auto._timer) {
+              clearInterval(auto._timer); auto._timer = null;
+              auto.classList.remove('on');
+              return;
+            }
+            auto.classList.add('on');
+            toast('بروزرسانی خودکار هر ۳۰ ثانیه روشن شد');
+            auto._timer = setInterval(() => {
+              if (!document.body.contains(auto)) {   // leg re-rendered → stop
+                clearInterval(auto._timer); auto._timer = null;
+                return;
+              }
+              refreshETAInto(etaBox, etaTarget);
+            }, 30000);
+          });
+          foot.appendChild(auto);
+          etaBox.appendChild(foot);
         });
         body.appendChild(btn);
         body.appendChild(etaBox);
@@ -331,6 +449,74 @@ async function fetchLiveETA(target) {
     return null;
   }
 }
+
+/* render one live-ETA fetch into a box (used by button + auto refresh) */
+async function refreshETAInto(etaBox, target) {
+  etaBox.innerHTML = '<div class="eta-loading">در حال دریافت…</div>';
+  const res = await fetchLiveETA(target);
+  etaBox.innerHTML = '';
+  if (!res || !res.length) {
+    etaBox.innerHTML = '<div class="eta-loading">زمان زنده‌ای گزارش نشد (شاید خارج سرویس یا آفلاین هستید)</div>';
+    return;
+  }
+  res.forEach(r => etaBox.appendChild(r));
+}
+
+/* ---------- saved routes (⭐ مسیرهای منتخب) ---------- */
+const SAVED_KEY = 'ty_saved';
+function getSaved() {
+  try { return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]'); }
+  catch (e) { return []; }
+}
+function renderSaved() {
+  const card = $('#saved-card'), list = $('#saved-list');
+  const items = getSaved();
+  card.classList.toggle('hidden', !items.length);
+  list.innerHTML = '';
+  items.forEach((it, i) => {
+    const row = el('div', 'saved-item');
+    row.innerHTML = `<div class="si-tx"><b>${escapeHtml(it.title)}</b>` +
+      `<span>${escapeHtml(it.origin.label || '')} ← ${escapeHtml(it.dest.label || '')}</span></div>`;
+    const btns = el('div', 'si-btns');
+    const go = el('button', 'chip', 'بارگذاری');
+    go.addEventListener('click', () => {
+      setOD('origin', it.origin); setOD('dest', it.dest);
+      if (it.time) { $('#inp-time').value = it.time; updateDayBadge(); }
+      if (it.mode) { TIME_MODE = it.mode; localStorage.setItem('ty_timemode', TIME_MODE); syncTimeMode(); }
+      toast('مسیر «' + it.title + '» بارگذاری شد');
+      $('#btn-plan').click();
+    });
+    const del = el('button', 'chip si-del', '✕');
+    del.addEventListener('click', () => {
+      const a = getSaved(); a.splice(i, 1);
+      localStorage.setItem(SAVED_KEY, JSON.stringify(a)); renderSaved();
+    });
+    btns.appendChild(go); btns.appendChild(del);
+    row.appendChild(btns);
+    list.appendChild(row);
+  });
+}
+function openSaveDialog() {
+  if (!state.origin || !state.dest) return;
+  $('#name-input').value = state.origin.label + ' ← ' + state.dest.label;
+  $('#name-modal').classList.remove('hidden');
+  setTimeout(() => { $('#name-input').focus(); $('#name-input').select(); }, 60);
+}
+$('#name-cancel').addEventListener('click', () => $('#name-modal').classList.add('hidden'));
+$('#name-modal').addEventListener('click', e => {
+  if (e.target.id === 'name-modal') $('#name-modal').classList.add('hidden');
+});
+$('#name-save').addEventListener('click', () => {
+  const title = ($('#name-input').value.trim() ||
+    state.origin.label + ' ← ' + state.dest.label).slice(0, 60);
+  const items = getSaved();
+  items.unshift({ title, origin: state.origin, dest: state.dest,
+    time: $('#inp-time').value, mode: TIME_MODE, at: Date.now() });
+  localStorage.setItem(SAVED_KEY, JSON.stringify(items.slice(0, 12)));
+  $('#name-modal').classList.add('hidden');
+  renderSaved();
+  toast('مسیر در «مسیرهای منتخب» ذخیره شد ⭐');
+});
 
 /* ================= MAP ================= */
 const map = { svg: null, world: null, vb: { x:0, y:0, w:100, h:100 },
@@ -674,6 +860,8 @@ function init() {
   updateODFields();
   buildMapBase();
   setPickMode('origin');
+  syncTimeMode();
+  renderSaved();
   $('#data-info').innerHTML =
     `ایستگاه مترو: <b>${faDigits(M.list.length)}</b> · خط/شاخه مترو: <b>${faDigits(DATA.metro.lines.length)}</b>` +
     ` · ایستگاه اتوبوس: <b>${faDigits(B.list.length)}</b> · مسیر اتوبوس: <b>${faDigits(DATA.bus.routes.length)}</b>` +
@@ -698,5 +886,16 @@ window.__TY.test = {
     return { options: planAll(mk(f), mk(t),
       { startMin: time, day: day || 'sat_wed', transferPenalty: SET.transferPenalty, busKmh: SET.busKmh }) };
   },
+  arriveBy(fromName, toName, target, day) {
+    const f = searchPlaces(fromName, 1)[0], t = searchPlaces(toName, 1)[0];
+    if (!f || !t) return { error: 'station not found' };
+    const mk = it => it.t === 'metro' ? { kind:'node', nodeKey:'m'+it.id } :
+      it.t === 'bus' ? { kind:'node', nodeKey:'b'+it.id } :
+      { kind:'point', lat: it.lat, lon: it.lon };
+    return planArriveBy(mk(f), mk(t), target, day || 'sat_wed',
+      { transferPenalty: SET.transferPenalty, busKmh: SET.busKmh });
+  },
   state, SET,
+  get timemode() { return TIME_MODE; },
+  setTimemode(v) { TIME_MODE = v; localStorage.setItem('ty_timemode', v); syncTimeMode(); },
 };

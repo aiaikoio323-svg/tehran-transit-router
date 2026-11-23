@@ -148,15 +148,20 @@ for (const [rid, codes] of RAW.bus.seq) {
   }
 }
 /* bus service window per routeIdx: from tt {rid:{normal:[first,last,gap],...}} */
-const BTT = new Map(); // routeIdx -> {day:[first,last,gap]}
+const BTT = new Map(); // routeIdx -> {day:[first,last,gap]} — day mapped to sat_wed|thu|fri
+const BUS_DAY_MAP = { normal:'sat_wed', half_holiday:'thu', holiday:'fri' };
 for (const [rid, v] of Object.entries(RAW.bus.tt || {})) {
   const route = B.routeByRid.get(+rid || rid);
   if (!route) continue;
   const o = {};
-  for (const [day, arr] of Object.entries(v)) o[day] = { first:arr[0], last:arr[1], gap:arr[2] };
+  for (const [day, arr] of Object.entries(v))
+    o[BUS_DAY_MAP[day] || day] = { first:arr[0], last:arr[1], gap:arr[2] };
   BTT.set(route.idx, o);
 }
 const BTT_DEFAULT = { first: 5*60+30, last: 21*60, gap: 15 };
+/* bus service class: route[3] === 1 → BRT/تندرو (corridors 903..910) */
+const busType = routeIdx => (DATA.bus.routes[routeIdx] || [])[3];
+const isBRT = routeIdx => busType(routeIdx) === 1;
 
 /* ---------- transfer edges ---------- */
 const TR = { b2m: new Map(), m2b: new Map() };
@@ -215,4 +220,4 @@ function stationLabel(node) {
 }
 
 /* export internals for tests */
-window.__TY = { DATA, M, B, TT, MEDGE, TR, BTT, nearby, searchPlaces, dayTypeOf, toJalali, LINE_LABEL };
+window.__TY = { DATA, M, B, TT, MEDGE, TR, BTT, BTT_DEFAULT, isBRT, nearby, searchPlaces, dayTypeOf, toJalali, LINE_LABEL };

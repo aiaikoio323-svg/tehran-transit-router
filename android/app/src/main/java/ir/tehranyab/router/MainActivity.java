@@ -2,10 +2,15 @@ package ir.tehranyab.router;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.GeolocationPermissions;
+import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -44,6 +49,18 @@ public class MainActivity extends Activity {
 
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                // external http(s) links (e.g. Snapp/Tapsi) → system browser
+                String url = req.getUrl().toString();
+                if (url.startsWith("http")) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (Exception ignored) { }
+                    return true;
+                }
+                return false;
+            }
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
                 // Live-ETA fetch failures must never take the app down — it is offline-first.
             }
@@ -60,6 +77,25 @@ public class MainActivity extends Activity {
                             Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
                     callback.invoke(origin, false, false); // retried after grant
                 }
+            }
+            @Override
+            public boolean onJsAlert(WebView v, String url, String msg, final JsResult r) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(msg)
+                        .setPositiveButton("باشه", (DialogInterface.OnClickListener) (d, w) -> r.confirm())
+                        .setOnCancelListener(d -> r.cancel())
+                        .show();
+                return true;
+            }
+            @Override
+            public boolean onJsConfirm(WebView v, String url, String msg, final JsResult r) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setMessage(msg)
+                        .setPositiveButton("بله", (DialogInterface.OnClickListener) (d, w) -> r.confirm())
+                        .setNegativeButton("نه", (DialogInterface.OnClickListener) (d, w) -> r.cancel())
+                        .setOnCancelListener(d -> r.cancel())
+                        .show();
+                return true;
             }
         });
 

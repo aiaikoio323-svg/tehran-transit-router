@@ -47,16 +47,26 @@
           </div>
         </div>
         <div class="time-row">
-          <label>زمان حرکت
+          <div class="seg seg-mini" id="set-timemode">
+            <button data-v="dep" class="active">⏱ ساعت حرکت</button>
+            <button data-v="arr">⏰ ساعت رسیدن</button>
+          </div>
+          <span id="daytype-badge" class="chip readonly"></span>
+        </div>
+        <div class="time-row">
+          <label><span id="time-label">زمان حرکت</span>
             <div class="time-inputs">
               <input type="date" id="inp-date">
               <input type="time" id="inp-time">
               <button class="chip" id="btn-now">الان</button>
             </div>
           </label>
-          <span id="daytype-badge" class="chip readonly"></span>
         </div>
         <button id="btn-plan" class="cta">یافتن مسیر</button>
+      </div>
+      <div id="saved-card" class="card saved-card hidden">
+        <h2>⭐ مسیرهای منتخب</h2>
+        <div id="saved-list"></div>
       </div>
       <div id="results" class="results"></div>
     </section>
@@ -144,6 +154,18 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
+
+<!-- save-route name modal -->
+<div id="name-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <h3>⭐ ذخیره مسیر منتخب</h3>
+    <input id="name-input" type="text" maxlength="60" placeholder="عنوان مسیر (مثلاً: خانه ← اداره)" autocomplete="off">
+    <div class="row gap">
+      <button class="chip" id="name-cancel">انصراف</button>
+      <button class="cta" id="name-save">ذخیره</button>
+    </div>
+  </div>
+</div>
 <canvas id="pixtest" width="4" height="4" style="display:none"></canvas>
 
 <script type="application/json" id="app-data">

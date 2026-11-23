@@ -182,6 +182,55 @@ body{min-height:100dvh; overscroll-behavior-y:none}
   color:var(--muted)}
 .eta-min{color:var(--accent2); white-space:nowrap}
 .eta-loading{color:var(--muted); font-size:.8rem; padding:4px 2px}
+.eta-auto{font-size:.7rem; padding:3px 10px}
+.eta-auto.on{background:var(--accent2); color:#052e18; border-color:var(--accent2); font-weight:700}
+.eta-foot{display:flex; align-items:center; gap:6px; margin-top:2px}
+
+/* ---------- time mode (departure / arrival) ---------- */
+.seg-mini button{min-width:0; flex:none; padding:6px 12px; font-size:.78rem; border-radius:999px}
+#time-label{color:var(--accent); font-weight:700}
+.arrive-note{background:rgba(126,224,164,.09); border:1px solid rgba(126,224,164,.35);
+  border-radius:12px; padding:10px 13px; margin-bottom:10px; font-size:.86rem}
+.arrive-note b{color:var(--accent2)}
+
+/* ---------- saved routes ---------- */
+.saved-card{padding-bottom:8px}
+.saved-item{display:flex; align-items:center; gap:10px; background:var(--bg2);
+  border:1px solid var(--line); border-radius:12px; padding:8px 11px; margin-bottom:8px}
+.saved-item .si-tx{flex:1; min-width:0}
+.saved-item b{display:block; font-size:.88rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.saved-item span{font-size:.72rem; color:var(--muted); display:block; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis}
+.saved-item .si-btns{display:flex; gap:5px; flex:none}
+.saved-item .si-btns button{font-size:.72rem; padding:4px 10px; border-radius:999px}
+.saved-item .si-del{color:var(--danger)}
+
+/* ---------- taxi option ---------- */
+.taxi-card{background:var(--card); border:1px dashed var(--line); border-radius:var(--r);
+  padding:12px 14px; margin:4px 0 10px}
+.taxi-head{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.taxi-head .t{font-weight:700}
+.taxi-meta{color:var(--muted); font-size:.8rem; margin-top:4px}
+.taxi-links{display:flex; gap:7px; margin-top:9px; flex-wrap:wrap; align-items:center}
+.taxi-links a{text-decoration:none}
+.taxi-note{font-size:.7rem; color:var(--muted2); margin-top:6px}
+
+/* ---------- BRT badge & service window ---------- */
+.badge.b-brt{background:rgba(55,201,240,.14); color:#9adcf5; border-color:#2b8fb5; font-weight:700}
+.svc-info{color:var(--muted2); font-size:.72rem; margin-top:3px}
+
+/* ---------- peak warning ---------- */
+.peak-warn{background:rgba(242,184,55,.08); border:1px solid rgba(242,184,55,.4);
+  color:#f5d68b; border-radius:10px; padding:7px 11px; font-size:.78rem; margin-top:9px}
+
+/* ---------- name modal ---------- */
+#name-modal .modal-box{padding:16px}
+#name-modal h3{margin:0 0 10px; font-size:1rem}
+#name-input{width:100%; background:var(--card); border:1px solid var(--line); color:var(--txt);
+  border-radius:11px; padding:11px 13px; font:inherit; font-size:.92rem}
+#name-input:focus{outline:none; border-color:var(--accent)}
+.row.gap{display:flex; gap:8px; justify-content:flex-end; margin-top:12px}
+.row.gap .cta{width:auto; margin-top:0; padding:9px 22px; font-size:.9rem}
 
 /* responsive */
 @media(min-width:768px){
