@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: windows-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,9 +40,17 @@ jobs:
         shell: bash
         run: ls -la windows/dist/
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: tehran-router-windows
-          path: windows/dist/*.exe
-          if-no-files-found: error
+      # Release assets (not Actions artifacts) — artifact storage quota is full on this account.
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh release view windows-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload windows-latest windows/dist/TehranYab-Portable.exe --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create windows-latest windows/dist/TehranYab-Portable.exe \
+              --title "تهران‌یاب — ویندوز (آخرین بیلد)" \
+              --notes "بیلد خودکار EXE پرتیبل از آخرین کد main — کاملاً آفلاین، بدون نیاز به اینترنت برای اجرا." \
+              -R "$GITHUB_REPOSITORY"
+          fi
