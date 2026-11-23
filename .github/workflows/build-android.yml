@@ -1,0 +1,60 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Copy offline app into assets
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp app/tehran-router.html android/app/src/main/assets/index.html
+
+      - name: Generate signing keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/release.keystore" \
+            -alias tehranyab -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass tehranyab2026 -keypass tehranyab2026 \
+            -dname "CN=TehranYab, O=TehranYab, L=Tehran, C=IR"
+
+      - name: Build release APK
+        working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          KEYSTORE_PASSWORD: tehranyab2026
+          KEY_ALIAS: tehranyab
+          KEY_PASSWORD: tehranyab2026
+        run: gradle assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/*.apk dist/TehranYab.apk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tehran-router-android
+          path: dist/TehranYab.apk
+          if-no-files-found: error

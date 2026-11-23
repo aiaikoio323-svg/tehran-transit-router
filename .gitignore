@@ -1,0 +1,21 @@
+# node / electron-builder
+node_modules/
+windows/dist/
+windows/app/index.html
+
+# android build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/index.html
+android/local.properties
+*.keystore
+*.jks
+
+# python
+__pycache__/
+*.pyc
+
+# misc
+.DS_Store
+*.log

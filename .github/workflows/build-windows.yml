@@ -1,0 +1,48 @@
+name: Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Copy offline app into wrapper
+        shell: bash
+        run: |
+          mkdir -p windows/app
+          cp app/tehran-router.html windows/app/index.html
+
+      - name: Install dependencies
+        working-directory: windows
+        run: npm install
+
+      - name: Build portable EXE (electron-builder)
+        working-directory: windows
+        env:
+          # electron-builder downloads Electron binaries from GitHub releases
+          GH_TOKEN: ${{ github.token }}
+        run: npx electron-builder --win portable --publish never
+
+      - name: Show output
+        shell: bash
+        run: ls -la windows/dist/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tehran-router-windows
+          path: windows/dist/*.exe
+          if-no-files-found: error
