@@ -173,25 +173,6 @@ body{min-height:100dvh; overscroll-behavior-y:none}
 .seg button.active{background:var(--accent); color:#06222e; font-weight:700; border-color:var(--accent)}
 .muted{color:var(--muted)} .small{font-size:.78rem}
 
-/* ---------- tempo (3-state transfer style) ---------- */
-#set-tempo{width:100%}
-#set-tempo button{white-space:nowrap; min-width:70px}
-.tempo-cmp{margin:8px 0 2px; display:flex; flex-direction:column; gap:5px}
-.tempo-cmp-row{display:flex; align-items:center; gap:6px; flex-wrap:wrap;
-  background:var(--bg2); border:1px solid var(--line); border-radius:10px;
-  padding:6px 10px; font-size:.78rem}
-.tc-name{color:var(--txt); font-weight:700; min-width:86px}
-.tc-chip{background:var(--card2); border:1px solid var(--line); color:var(--muted);
-  border-radius:999px; padding:2px 9px; font-size:.72rem; white-space:nowrap}
-.tc-chip.faster{color:var(--accent2); border-color:rgba(126,224,164,.4)}
-.tc-chip.slower{color:#f5d68b; border-color:rgba(242,184,55,.4)}
-
-/* ---------- live banner ---------- */
-.live-banner{border-radius:12px; padding:8px 12px; font-size:.8rem; margin-bottom:9px}
-.live-banner.on{background:rgba(126,224,164,.09); border:1px solid rgba(126,224,164,.35); color:#b9ecd0}
-.live-banner.off{background:rgba(242,123,99,.08); border:1px solid rgba(242,123,99,.35); color:#f2c9c0}
-.live-eta-used{color:#9adcf5}
-
 /* ---------- live eta ---------- */
 .eta-btn{margin-top:6px; font-size:.75rem; padding:4px 11px}
 .eta-box{margin-top:7px; display:flex; flex-direction:column; gap:5px}
@@ -250,6 +231,30 @@ body{min-height:100dvh; overscroll-behavior-y:none}
 #name-input:focus{outline:none; border-color:var(--accent)}
 .row.gap{display:flex; gap:8px; justify-content:flex-end; margin-top:12px}
 .row.gap .cta{width:auto; margin-top:0; padding:9px 22px; font-size:.9rem}
+
+.taxi-fare{margin:6px 0 2px; font-size:.85rem; color:var(--txt)}
+.fare-band{color:var(--muted); font-size:.72rem}
+.first-mile .fm-station{font-size:.85rem; margin:4px 0}
+.fm-compare{display:flex; flex-direction:column; gap:3px; margin:6px 0;
+  background:var(--bg2); border-radius:10px; padding:8px 10px}
+.fm-row{font-size:.82rem; color:var(--muted)}
+.fm-row b{color:var(--txt)}
+
+/* ---------- bus-arrival query panel (3 channels) ---------- */
+.q-open{width:100%; margin-top:9px; padding:9px 12px; font-size:.85rem}
+.query-panel{margin-top:12px; padding:14px 16px}
+.query-panel h2{margin:0 0 10px; font-size:1rem}
+.q-input-row{display:flex; gap:8px; margin-bottom:9px}
+.q-input-row input{flex:1; min-width:0; background:var(--bg2); border:1px solid var(--line);
+  color:var(--txt); border-radius:10px; padding:8px 10px; font:inherit; font-size:.9rem}
+#q-result{margin:8px 0; display:flex; flex-direction:column; gap:5px}
+.q-src{font-size:.75rem; padding:3px 10px; border-radius:8px; width:fit-content}
+.q-src.on{background:rgba(126,224,164,.09); color:#b9ecd0}
+.q-src.off{background:var(--bg2); color:var(--muted)}
+.q-src.sms{background:rgba(154,220,245,.09); color:#9adcf5}
+.q-dial{text-decoration:none; text-align:center; margin-top:4px}
+.q-modes{margin-top:8px}
+.q-hint{margin-top:8px; line-height:1.7}
 
 /* responsive */
 @media(min-width:768px){

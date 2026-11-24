@@ -221,3 +221,26 @@ function stationLabel(node) {
 
 /* export internals for tests */
 window.__TY = { DATA, M, B, TT, MEDGE, TR, BTT, BTT_DEFAULT, isBRT, nearby, searchPlaces, dayTypeOf, toJalali, LINE_LABEL };
+
+/* ---------- official bus-arrival query channels (Tehran) ----------
+   USSD *713*22# : dial with the stop code to get next arrivals by SMS
+   (replaced the old 2000111 SMS service — source: ISNA/Mehr News, Nov 2022).
+   Same stop codes are used by the irantracking online API. */
+const BUS_QUERY_USSD = '*713*22#';           // enter stop code during the USSD session
+const BUS_QUERY_USSD_LINK = stop => `tel:${encodeURIComponent('*713*22#')}`;
+
+/* ---------- 1404 transit fares (Shoraye Tehran, Feb 2025 — ana.ir) ---------- */
+const FARES = {
+  metro: { card: 4125, single: 6400, cash: 7000 },          // toman, Tehran lines
+  metro5: { card: 5950, single: 7700, cash: 8000 },          // line 5 / Karaj
+  brt:   { base: 2750, per5km: 600, includeKm: 5 },         // ≤5km then +600/5km
+  bus:   { base: 3200, per25km: 800, includeKm: 2.5 },      // ≤2.5km then +800/2.5km
+};
+/* rough Snapp/Tapsi estimate (dynamic pricing; honest ±40% band) */
+function rideHailEstimate(roadKm, min) {
+  const base = 18000, perKm = 6500, perMin = 900;
+  const mid = base + perKm * roadKm + perMin * min / 4;
+  return { low: Math.round(mid * .65 / 1000) * 1000,
+           mid: Math.round(mid / 1000) * 1000,
+           high: Math.round(mid * 1.4 / 1000) * 1000 };
+}

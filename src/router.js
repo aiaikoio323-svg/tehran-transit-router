@@ -10,10 +10,6 @@
 const vehOf = ctx => (!ctx || ctx === 'start') ? null :
   (ctx.startsWith('w:')) ? (ctx.slice(2) === 'null' ? null : ctx.slice(2)) : ctx;
 
-/* irantracking live-ETA base (reversed from the user's previous native app;
-   verified working: POST /BusStopETA {BusStopCode} → [{RouteCode, Details:[{ETAValue}]}]) */
-const ETA_API_URL = 'https://application2.irantracking.com/modsapi/api/PublicTransport';
-
 /* bus nearby-walk cache (≤260 m) */
 const BUS_NEAR = new Map();
 function busNear(code) {
@@ -58,26 +54,15 @@ let PREV = new Map(); // stateKey -> state (reconstruction chain, per run)
 /*
  planRoute(origin, dest, opts)
    origin/dest: {kind:'point', lat, lon} | {kind:'node', nodeKey}
-   opts: { startMin, day, mode, transferPenalty, busKmh, tempo }
-   tempo: 'optimistic' | 'balanced' | 'pessimistic'
-     — scales waiting/transfer buffers (half-headway wait, transfer penalty,
-     walk legs stay at measured pace). optimistic = tightest,
-     pessimistic = safest (leave earlier / arrive later buffer).
+   opts: { startMin, day, mode, transferPenalty, busKmh }
 */
 function planRoute(origin, dest, opts) {
   const startMin = opts.startMin, day = opts.day, mode = opts.mode || 'fastest';
   const penalty = mode === 'least_transfers' ? 20 : (opts.transferPenalty || MS.TRANSFER_MIN);
   const busKmh = opts.busKmh || MS.BUS_KMH;
-  const tempo = opts.tempo || 'balanced';
-  /* tempo multipliers on the stochastic parts of the trip:
-     bus wait (half headway), transfer buffer, non-scheduled metro board */
-  const TEMPO = { optimistic: { wait: .7, pen: .8, board: .8 },
-                  balanced:   { wait: 1,  pen: 1,  board: 1 },
-                  pessimistic:{ wait: 1.4, pen: 1.35, board: 1.3 } }[tempo];
   const MAX_MIN = 260, MAX_POPS = 400000;
   const busFactor = mode === 'metro_first' ? 1.8 : 1;
   const cost = (dt, isBusRide) => dt * (isBusRide ? busFactor : 1);
-  const effPenalty = mode === 'least_transfers' ? 20 * TEMPO.pen : penalty * TEMPO.pen;
 
   PREV = new Map();
 
@@ -149,7 +134,7 @@ function planRoute(origin, dest, opts) {
           const tt = (BTT.get(e.routeIdx) || {})[day] || BTT_DEFAULT;
           const t0 = Math.max(t, tt.first);
           if (t0 > tt.last) continue;
-          const waitMin = tt.gap / 2 * TEMPO.wait;
+          const waitMin = tt.gap / 2;
           board = true;
           depT = t0 + waitMin;
           newT = depT + segMin;
@@ -157,7 +142,7 @@ function planRoute(origin, dest, opts) {
         }
         if (newT - startMin > MAX_MIN) continue;
         let g2 = g + cost(newT - t, true);
-        if (board && veh && veh !== nctx) g2 += effPenalty;
+        if (board && veh && veh !== nctx) g2 += penalty;
         const nk = 'b' + e.to + '|' + nctx;
         if (g2 < (best.get(nk) ?? Infinity)) {
           best.set(nk, g2);
@@ -204,12 +189,12 @@ function planRoute(origin, dest, opts) {
           if (arr == null) continue;
           newT = arr;
         } else {
-          depT = t + 4 * TEMPO.board; newT = t + 4 * TEMPO.board + e.time;
+          depT = t + 4; newT = t + 4 + e.time;
         }
         if (newT - startMin > MAX_MIN || newT < t) continue;
         const board = ctx !== nctx;
         let g2 = g + cost(newT - t, false);
-        if (board && veh && veh !== nctx) g2 += effPenalty;
+        if (board && veh && veh !== nctx) g2 += penalty;
         const nk = 'm' + e.to + '|' + nctx;
         if (g2 < (best.get(nk) ?? Infinity)) {
           best.set(nk, g2);
@@ -337,92 +322,8 @@ function buildRoute(fin, startMin, dest) {
     walkMin: Math.round(walkMin), transfers: Math.max(0, vehicles - 1) };
 }
 
-/* ---- live bus-ETA cache (irantracking, same API the old native app used) ----
-   When online, planAll() pre-fetches ETAs for candidate boarding stops and
-   corrects bus legs with real next-arrival times instead of half-headway. */
-const LIVE = { map: new Map(), at: 0, ok: false, nowMin: null }; // code -> {routeCode -> etaMin}
-
-function applyLiveToRoute(r, startMin) {
-  /* Live ETAs are "minutes from NOW" (real clock). They only line up with the
-     plan when the user is leaving ~now; for future planned times the schedule
-     is the better estimate, so live correction is skipped there. */
-  const nowMin = LIVE.nowMin != null ? LIVE.nowMin
-    : new Date().getHours() * 60 + new Date().getMinutes();
-  const useLive = LIVE.ok && startMin != null && Math.abs(startMin - nowMin) <= 20;
-  r.liveApplied = false;
-  if (!useLive) { r.live = LIVE.ok; return r; }
-  let corrected = false, shift = 0;
-  for (const L of r.legs) {
-    if (L.type !== 'walk' && L.type !== 'bus') shift = 0;
-    if (L.type !== 'bus') continue;
-    if (L.depT == null) continue;
-    const boardCode = L.codes && L.codes[0];
-    const live = LIVE.map.get(boardCode);
-    const rinfo = DATA.bus.routes[L.routeIdx];
-    const rc = rinfo && rinfo[1];
-    const eta = live && rc != null ? live.get(String(rc)) : null;
-    if (eta == null) continue;
-    const liveArr = nowMin + eta;             // minutes-of-day of real arrival
-    const planDep = L.depT + shift;
-    if (liveArr > planDep) {                  // bus is later than planned → push leg
-      L.liveWait = liveArr - planDep;
-      L.liveDep = liveArr;
-      L.endMin = L.endMin + (liveArr - planDep);
-      shift += liveArr - planDep;
-      corrected = true;
-    } else {
-      L.liveDep = planDep; // already there / earlier: keep plan
-    }
-  }
-  if (corrected) {
-    let last = 0;
-    for (const L of r.legs) last = Math.max(last, L.endMin || 0);
-    r.endMin = last;
-    r.totalMin = Math.round(last - r.startMin);
-    r.liveApplied = true;
-  }
-  r.live = LIVE.ok;
-  return r;
-}
-
-async function prefetchLiveETA(origin, dest, opts) {
-  if (!navigator.onLine) { LIVE.ok = false; return; }
-  /* collect candidate boarding stops: all bus nodes within radius of origin
-     + transfer stops of metro lines near origin (bounded set) */
-  const codes = new Set();
-  if (origin.kind === 'node' && origin.nodeKey[0] === 'b') codes.add(+origin.nodeKey.slice(1));
-  else if (origin.kind === 'point')
-    for (const x of nearby(origin.lat, origin.lon, 600, 'bus')) codes.add(x.s.code);
-  if (!codes.size) { LIVE.ok = false; return; }
-  const list = [...codes].slice(0, 12);
-  const results = await Promise.all(list.map(async code => {
-    try {
-      const r = await fetch(ETA_API_URL + '/BusStopETA', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ BusStopCode: String(code) })
-      });
-      if (!r.ok) return null;
-      const data = await r.json();
-      if (!Array.isArray(data) || (data[0] && data[0].ErrorText)) return null;
-      const m = new Map();
-      for (const it of data) {
-        const det = (it.Details || []).filter(d => d && d.ETAValue != null && d.ETAValue >= 0);
-        if (!det.length) continue;
-        m.set(String(it.RouteCode), Math.min(...det.map(d => d.ETAValue)));
-      }
-      return m.size ? [code, m] : null;
-    } catch (e) { return null; }
-  }));
-  let got = 0;
-  for (const res of results) if (res) { LIVE.map.set(res[0], res[1]); got++; }
-  LIVE.at = Date.now();
-  const d = new Date();
-  LIVE.nowMin = d.getHours() * 60 + d.getMinutes();
-  LIVE.ok = got > 0;
-}
+/* ---- multi-option planning ---- */
 function planAll(origin, dest, opts) {
-  const tempo = opts.tempo || 'balanced';
   const options = [];
   if (origin.kind === 'point' && dest.kind === 'point') {
     const d = hav(origin.lat, origin.lon, dest.lat, dest.lon);
@@ -442,14 +343,14 @@ function planAll(origin, dest, opts) {
   ];
   const seen = new Set();
   for (const m of modes) {
-    const r = applyLiveToRoute(planRoute(origin, dest, Object.assign({}, opts, { mode: m.key, tempo })), opts.startMin);
+    const r = planRoute(origin, dest, Object.assign({}, opts, { mode: m.key }));
     if (!r) continue;
     const sig = r.legs.filter(l => l.type !== 'walk')
       .map(l => l.type + ':' + (l.type === 'bus' ? l.routeIdx : l.line)).join('>');
     if (!sig) continue;
     if (seen.has(sig)) continue;
     seen.add(sig);
-    r.tag = m.key; r.label = m.label; r.tempo = tempo;
+    r.tag = m.key; r.label = m.label;
     options.push(r);
   }
   options.sort((a, b) => a.totalMin - b.totalMin);
@@ -458,5 +359,3 @@ function planAll(origin, dest, opts) {
 
 window.__TY.planRoute = planRoute;
 window.__TY.planAll = planAll;
-window.__TY.LIVE = LIVE;
-window.__TY.prefetchLiveETA = prefetchLiveETA;
