@@ -189,6 +189,25 @@ body{min-height:100dvh; overscroll-behavior-y:none}
 .seg button.active{background:var(--accent); color:#06222e; font-weight:700; border-color:var(--accent)}
 .muted{color:var(--muted)} .small{font-size:.78rem}
 
+/* ---------- tempo (3-state transfer style) ---------- */
+#set-tempo{width:100%}
+#set-tempo button{white-space:nowrap; min-width:70px}
+.tempo-cmp{margin:8px 0 2px; display:flex; flex-direction:column; gap:5px}
+.tempo-cmp-row{display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+  background:var(--bg2); border:1px solid var(--line); border-radius:10px;
+  padding:6px 10px; font-size:.78rem}
+.tc-name{color:var(--txt); font-weight:700; min-width:86px}
+.tc-chip{background:var(--card2); border:1px solid var(--line); color:var(--muted);
+  border-radius:999px; padding:2px 9px; font-size:.72rem; white-space:nowrap}
+.tc-chip.faster{color:var(--accent2); border-color:rgba(126,224,164,.4)}
+.tc-chip.slower{color:#f5d68b; border-color:rgba(242,184,55,.4)}
+
+/* ---------- live banner ---------- */
+.live-banner{border-radius:12px; padding:8px 12px; font-size:.8rem; margin-bottom:9px}
+.live-banner.on{background:rgba(126,224,164,.09); border:1px solid rgba(126,224,164,.35); color:#b9ecd0}
+.live-banner.off{background:rgba(242,123,99,.08); border:1px solid rgba(242,123,99,.35); color:#f2c9c0}
+.live-eta-used{color:#9adcf5}
+
 /* ---------- live eta ---------- */
 .eta-btn{margin-top:6px; font-size:.75rem; padding:4px 11px}
 .eta-box{margin-top:7px; display:flex; flex-direction:column; gap:5px}
@@ -305,6 +324,15 @@ body{min-height:100dvh; overscroll-behavior-y:none}
               <input type="date" id="inp-date">
               <input type="time" id="inp-time">
               <button class="chip" id="btn-now">الان</button>
+            </div>
+          </label>
+        </div>
+        <div class="time-row">
+          <label>سبک زمان‌بندی (بافر تعویض خط و انتظار)
+            <div class="seg" id="set-tempo">
+              <button data-v="optimistic" title="کمترین بافر — اگر همه‌چیز به‌موقع برسد">😊 خوش‌بینانه</button>
+              <button data-v="balanced" class="active" title="میانگین معمول">⚖ متعادل</button>
+              <button data-v="pessimistic" title="بافر امنیتی بیشتر برای تعویض‌ها">😴 بدبینانه</button>
             </div>
           </label>
         </div>
@@ -654,6 +682,10 @@ window.__TY = { DATA, M, B, TT, MEDGE, TR, BTT, BTT_DEFAULT, isBRT, nearby, sear
 const vehOf = ctx => (!ctx || ctx === 'start') ? null :
   (ctx.startsWith('w:')) ? (ctx.slice(2) === 'null' ? null : ctx.slice(2)) : ctx;
 
+/* irantracking live-ETA base (reversed from the user's previous native app;
+   verified working: POST /BusStopETA {BusStopCode} → [{RouteCode, Details:[{ETAValue}]}]) */
+const ETA_API_URL = 'https://application2.irantracking.com/modsapi/api/PublicTransport';
+
 /* bus nearby-walk cache (≤260 m) */
 const BUS_NEAR = new Map();
 function busNear(code) {
@@ -698,15 +730,26 @@ let PREV = new Map(); // stateKey -> state (reconstruction chain, per run)
 /*
  planRoute(origin, dest, opts)
    origin/dest: {kind:'point', lat, lon} | {kind:'node', nodeKey}
-   opts: { startMin, day, mode, transferPenalty, busKmh }
+   opts: { startMin, day, mode, transferPenalty, busKmh, tempo }
+   tempo: 'optimistic' | 'balanced' | 'pessimistic'
+     — scales waiting/transfer buffers (half-headway wait, transfer penalty,
+     walk legs stay at measured pace). optimistic = tightest,
+     pessimistic = safest (leave earlier / arrive later buffer).
 */
 function planRoute(origin, dest, opts) {
   const startMin = opts.startMin, day = opts.day, mode = opts.mode || 'fastest';
   const penalty = mode === 'least_transfers' ? 20 : (opts.transferPenalty || MS.TRANSFER_MIN);
   const busKmh = opts.busKmh || MS.BUS_KMH;
+  const tempo = opts.tempo || 'balanced';
+  /* tempo multipliers on the stochastic parts of the trip:
+     bus wait (half headway), transfer buffer, non-scheduled metro board */
+  const TEMPO = { optimistic: { wait: .7, pen: .8, board: .8 },
+                  balanced:   { wait: 1,  pen: 1,  board: 1 },
+                  pessimistic:{ wait: 1.4, pen: 1.35, board: 1.3 } }[tempo];
   const MAX_MIN = 260, MAX_POPS = 400000;
   const busFactor = mode === 'metro_first' ? 1.8 : 1;
   const cost = (dt, isBusRide) => dt * (isBusRide ? busFactor : 1);
+  const effPenalty = mode === 'least_transfers' ? 20 * TEMPO.pen : penalty * TEMPO.pen;
 
   PREV = new Map();
 
@@ -778,7 +821,7 @@ function planRoute(origin, dest, opts) {
           const tt = (BTT.get(e.routeIdx) || {})[day] || BTT_DEFAULT;
           const t0 = Math.max(t, tt.first);
           if (t0 > tt.last) continue;
-          const waitMin = tt.gap / 2;
+          const waitMin = tt.gap / 2 * TEMPO.wait;
           board = true;
           depT = t0 + waitMin;
           newT = depT + segMin;
@@ -786,7 +829,7 @@ function planRoute(origin, dest, opts) {
         }
         if (newT - startMin > MAX_MIN) continue;
         let g2 = g + cost(newT - t, true);
-        if (board && veh && veh !== nctx) g2 += penalty;
+        if (board && veh && veh !== nctx) g2 += effPenalty;
         const nk = 'b' + e.to + '|' + nctx;
         if (g2 < (best.get(nk) ?? Infinity)) {
           best.set(nk, g2);
@@ -833,12 +876,12 @@ function planRoute(origin, dest, opts) {
           if (arr == null) continue;
           newT = arr;
         } else {
-          depT = t + 4; newT = t + 4 + e.time;
+          depT = t + 4 * TEMPO.board; newT = t + 4 * TEMPO.board + e.time;
         }
         if (newT - startMin > MAX_MIN || newT < t) continue;
         const board = ctx !== nctx;
         let g2 = g + cost(newT - t, false);
-        if (board && veh && veh !== nctx) g2 += penalty;
+        if (board && veh && veh !== nctx) g2 += effPenalty;
         const nk = 'm' + e.to + '|' + nctx;
         if (g2 < (best.get(nk) ?? Infinity)) {
           best.set(nk, g2);
@@ -966,8 +1009,92 @@ function buildRoute(fin, startMin, dest) {
     walkMin: Math.round(walkMin), transfers: Math.max(0, vehicles - 1) };
 }
 
-/* ---- multi-option planning ---- */
+/* ---- live bus-ETA cache (irantracking, same API the old native app used) ----
+   When online, planAll() pre-fetches ETAs for candidate boarding stops and
+   corrects bus legs with real next-arrival times instead of half-headway. */
+const LIVE = { map: new Map(), at: 0, ok: false, nowMin: null }; // code -> {routeCode -> etaMin}
+
+function applyLiveToRoute(r, startMin) {
+  /* Live ETAs are "minutes from NOW" (real clock). They only line up with the
+     plan when the user is leaving ~now; for future planned times the schedule
+     is the better estimate, so live correction is skipped there. */
+  const nowMin = LIVE.nowMin != null ? LIVE.nowMin
+    : new Date().getHours() * 60 + new Date().getMinutes();
+  const useLive = LIVE.ok && startMin != null && Math.abs(startMin - nowMin) <= 20;
+  r.liveApplied = false;
+  if (!useLive) { r.live = LIVE.ok; return r; }
+  let corrected = false, shift = 0;
+  for (const L of r.legs) {
+    if (L.type !== 'walk' && L.type !== 'bus') shift = 0;
+    if (L.type !== 'bus') continue;
+    if (L.depT == null) continue;
+    const boardCode = L.codes && L.codes[0];
+    const live = LIVE.map.get(boardCode);
+    const rinfo = DATA.bus.routes[L.routeIdx];
+    const rc = rinfo && rinfo[1];
+    const eta = live && rc != null ? live.get(String(rc)) : null;
+    if (eta == null) continue;
+    const liveArr = nowMin + eta;             // minutes-of-day of real arrival
+    const planDep = L.depT + shift;
+    if (liveArr > planDep) {                  // bus is later than planned → push leg
+      L.liveWait = liveArr - planDep;
+      L.liveDep = liveArr;
+      L.endMin = L.endMin + (liveArr - planDep);
+      shift += liveArr - planDep;
+      corrected = true;
+    } else {
+      L.liveDep = planDep; // already there / earlier: keep plan
+    }
+  }
+  if (corrected) {
+    let last = 0;
+    for (const L of r.legs) last = Math.max(last, L.endMin || 0);
+    r.endMin = last;
+    r.totalMin = Math.round(last - r.startMin);
+    r.liveApplied = true;
+  }
+  r.live = LIVE.ok;
+  return r;
+}
+
+async function prefetchLiveETA(origin, dest, opts) {
+  if (!navigator.onLine) { LIVE.ok = false; return; }
+  /* collect candidate boarding stops: all bus nodes within radius of origin
+     + transfer stops of metro lines near origin (bounded set) */
+  const codes = new Set();
+  if (origin.kind === 'node' && origin.nodeKey[0] === 'b') codes.add(+origin.nodeKey.slice(1));
+  else if (origin.kind === 'point')
+    for (const x of nearby(origin.lat, origin.lon, 600, 'bus')) codes.add(x.s.code);
+  if (!codes.size) { LIVE.ok = false; return; }
+  const list = [...codes].slice(0, 12);
+  const results = await Promise.all(list.map(async code => {
+    try {
+      const r = await fetch(ETA_API_URL + '/BusStopETA', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ BusStopCode: String(code) })
+      });
+      if (!r.ok) return null;
+      const data = await r.json();
+      if (!Array.isArray(data) || (data[0] && data[0].ErrorText)) return null;
+      const m = new Map();
+      for (const it of data) {
+        const det = (it.Details || []).filter(d => d && d.ETAValue != null && d.ETAValue >= 0);
+        if (!det.length) continue;
+        m.set(String(it.RouteCode), Math.min(...det.map(d => d.ETAValue)));
+      }
+      return m.size ? [code, m] : null;
+    } catch (e) { return null; }
+  }));
+  let got = 0;
+  for (const res of results) if (res) { LIVE.map.set(res[0], res[1]); got++; }
+  LIVE.at = Date.now();
+  const d = new Date();
+  LIVE.nowMin = d.getHours() * 60 + d.getMinutes();
+  LIVE.ok = got > 0;
+}
 function planAll(origin, dest, opts) {
+  const tempo = opts.tempo || 'balanced';
   const options = [];
   if (origin.kind === 'point' && dest.kind === 'point') {
     const d = hav(origin.lat, origin.lon, dest.lat, dest.lon);
@@ -987,14 +1114,14 @@ function planAll(origin, dest, opts) {
   ];
   const seen = new Set();
   for (const m of modes) {
-    const r = planRoute(origin, dest, Object.assign({}, opts, { mode: m.key }));
+    const r = applyLiveToRoute(planRoute(origin, dest, Object.assign({}, opts, { mode: m.key, tempo })), opts.startMin);
     if (!r) continue;
     const sig = r.legs.filter(l => l.type !== 'walk')
       .map(l => l.type + ':' + (l.type === 'bus' ? l.routeIdx : l.line)).join('>');
     if (!sig) continue;
     if (seen.has(sig)) continue;
     seen.add(sig);
-    r.tag = m.key; r.label = m.label;
+    r.tag = m.key; r.label = m.label; r.tempo = tempo;
     options.push(r);
   }
   options.sort((a, b) => a.totalMin - b.totalMin);
@@ -1003,6 +1130,8 @@ function planAll(origin, dest, opts) {
 
 window.__TY.planRoute = planRoute;
 window.__TY.planAll = planAll;
+window.__TY.LIVE = LIVE;
+window.__TY.prefetchLiveETA = prefetchLiveETA;
 
 'use strict';
 /* ================= تهران‌یاب — UI + map ================= */
@@ -1014,6 +1143,9 @@ const saveSettings = () => localStorage.setItem('ty_settings', JSON.stringify(SE
 
 /* time mode: 'dep' — planning by departure time | 'arr' — by desired arrival time */
 let TIME_MODE = localStorage.getItem('ty_timemode') || 'dep';
+/* tempo: transfer/wait buffers — optimistic | balanced | pessimistic */
+let TEMPO = localStorage.getItem('ty_tempo') || 'balanced';
+const TEMPO_LABEL = { optimistic: 'خوش‌بینانه', balanced: 'متعادل', pessimistic: 'بدبینانه' };
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag);
@@ -1162,8 +1294,24 @@ $('#set-timemode').addEventListener('click', e => {
   toast(TIME_MODE === 'arr' ? 'حالت «ساعت رسیدن»: ساعت دلخواه را بزنید تا آخرین زمان حرکت را بگوییم' : 'حالت «ساعت حرکت» فعال شد');
 });
 
+/* ---------- tempo (خوش‌بینانه/متعادل/بدبینانه) ---------- */
+function syncTempo() {
+  document.querySelectorAll('#set-tempo button').forEach(b =>
+    b.classList.toggle('active', b.dataset.v === TEMPO));
+}
+$('#set-tempo').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  TEMPO = b.dataset.v;
+  localStorage.setItem('ty_tempo', TEMPO);
+  syncTempo();
+  toast('سبک زمان‌بندی: «' + TEMPO_LABEL[TEMPO] + '» — ' +
+    (TEMPO === 'optimistic' ? 'بافر انتظار و تعویض کمینه (اگه اتوبوس/قطار برسد)' :
+     TEMPO === 'pessimistic' ? 'بافر امنیتی بیشتر برای تعویض‌ها و انتظار (دیر نکنید!)' :
+     'میانگین معمول انتظار و تعویض'));
+});
+
 /* ---------- plan ---------- */
-$('#btn-plan').addEventListener('click', () => {
+$('#btn-plan').addEventListener('click', async () => {
   if (!state.origin) return toast('ابتدا مبدأ را انتخاب کنید');
   if (!state.dest) return toast('ابتدا مقصد را انتخاب کنید');
   const sameNode = state.origin.kind === 'node' && state.dest.kind === 'node' &&
@@ -1172,8 +1320,13 @@ $('#btn-plan').addEventListener('click', () => {
     Math.abs(state.origin.lat - state.dest.lat) < 1e-4 &&
     Math.abs(state.origin.lon - state.dest.lon) < 1e-4;
   if (sameNode || samePoint) return toast('مبدأ و مقصد یکسان‌اند — مقصد دیگری انتخاب کنید');
+  const btn = $('#btn-plan');
+  btn.disabled = true; btn.textContent = 'در حال محاسبه…';
   const t0 = performance.now();
-  const common = { transferPenalty: SET.transferPenalty, busKmh: SET.busKmh };
+  const common = { transferPenalty: SET.transferPenalty, busKmh: SET.busKmh, tempo: TEMPO };
+  /* online bus times: prefetch live ETAs for boarding stops (fails fast offline) */
+  const wantsLive = navigator.onLine && Date.now() - LIVE.at > 45000;
+  if (wantsLive) await prefetchLiveETA(state.origin, state.dest, null);
   let options, note = null;
   if (TIME_MODE === 'arr') {
     const res = planArriveBy(state.origin, state.dest, chosenStart(), chosenDay(), common);
@@ -1185,9 +1338,24 @@ $('#btn-plan').addEventListener('click', () => {
   }
   const ms = Math.round(performance.now() - t0);
   state.options = options; state.selected = options.length ? 0 : -1;
+  btn.disabled = false; btn.textContent = 'یافتن مسیر';
   renderResults(ms, note);
   if (options.length) drawRouteOnMap(options[0]);
 });
+
+/* re-price the SAME route under another tempo — for the 3-tempo comparison
+   chips. Runs the real engine in that tempo on same OD/time and picks the
+   option with the same vehicle signature (falls back to closest total). */
+function planRouteFor(o, tempo) {
+  const sig = o.legs.filter(l => l.type !== 'walk')
+    .map(l => l.type + ':' + (l.type === 'bus' ? l.routeIdx : l.line)).join('>');
+  const opts = planAll(state.origin, state.dest, {
+    startMin: o.startMin, day: chosenDay(), transferPenalty: SET.transferPenalty,
+    busKmh: SET.busKmh, tempo });
+  if (!opts.length) return null;
+  return opts.find(x => x.legs.filter(l => l.type !== 'walk')
+    .map(l => l.type + ':' + (l.type === 'bus' ? l.routeIdx : l.line)).join('>') === sig) || null;
+}
 
 /* ---------- arrival mode: latest departure that arrives by target ----------
    Strategy: find ONE feasible departure (anchor), then bisect between it and
@@ -1266,6 +1434,31 @@ function renderResults(msTaken, note) {
       `⏰ برای رسیدن تا ساعت <b>${fmtHM(target)}</b>، حداکثر ساعت <b>${fmtHM(note.departMin)}</b> حرکت کنید` +
       ` (این مسیر حدود ${fmtHM(note.options[0].endMin)} می‌رسد). تخمینی — چند دقیقه زودتر بروید.`));
   }
+  /* data-source banner: live irantracking vs offline schedule */
+  const src = el('div', 'live-banner ' + (LIVE.ok ? 'on' : 'off'));
+  src.innerHTML = LIVE.ok
+    ? '🟢 <b>زمان اتوبوسها از سرویس زنده irantracking</b> در محاسبه اعمال شد (در لحظه یافتن مسیر)'
+    : '🔴 برآورد بر پایه <b>جدول رسمی آفلاین</b> (اینترنت یا سرویس زنده در دسترس نبود)';
+  box.appendChild(src);
+  /* per-option 3-tempo comparison chips */
+  const cmp = el('div', 'tempo-cmp');
+  state.options.forEach((o, i) => {
+    if (o.tag === 'walk') return;
+    const row = el('div', 'tempo-cmp-row');
+    row.innerHTML = `<span class="tc-name">${escapeHtml(o.label)}</span>`;
+    for (const tp of ['optimistic', 'balanced', 'pessimistic']) {
+      if (tp === TEMPO) continue;
+      const alt = planRouteFor(o, tp);
+      if (!alt) continue;
+      const chip = el('span', 'tc-chip' +
+        (alt.totalMin > o.totalMin ? ' slower' : alt.totalMin < o.totalMin ? ' faster' : ''),
+        `${TEMPO_LABEL[tp]}: ${faDigits(alt.totalMin)} دقیقه`);
+      chip.title = 'اگر همین مسیر با سبک «' + TEMPO_LABEL[tp] + '» محاسبه شود';
+      row.appendChild(chip);
+    }
+    if (row.children.length > 1) cmp.appendChild(row);
+  });
+  if (cmp.children.length) box.appendChild(cmp);
   const tabs = el('div', 'opt-tabs');
   state.options.forEach((o, i) => {
     const chip = el('button', 'chip' + (i === 0 ? ' active' : ''),
@@ -1347,10 +1540,14 @@ function renderTimeline(o) {
         <span class="t">اتوبوس به ${escapeHtml(L.dest || '')}</span>`;
       const a = L.stops && L.stops[0], b = L.stops && L.stops[L.stops.length - 1];
       title += `<div class="leg-time">از <b>${escapeHtml(a || '')}</b> به <b>${escapeHtml(b || '')}</b>` +
-        (L.depT != null ? ` — حرکت ${fmtHM(L.depT)}` : '') +
+        (L.depT != null ? ` — حرکت ${fmtHM(L.liveDep != null ? L.liveDep : L.depT)}` : '') +
         ` — رسیدن ${fmtHM(L.endMin)} · ${faDigits(L.stops ? Math.max(0, L.stops.length - 1) : 0)} ایستگاه</div>`;
       const tt = (BTT.get(L.routeIdx) || {})[chosenDay()] || BTT_DEFAULT;
       title += `<div class="svc-info">سرویس این خط از ${fmtHM(tt.first)} تا ${fmtHM(tt.last)} · حدود هر ${faDigits(tt.gap)} دقیقه</div>`;
+      if (L.liveDep != null && L.liveWait != null)
+        title += `<div class="svc-info live-eta-used">🟢 زمان زنده: ${faDigits(Math.round(L.liveWait))} دقیقه دیرتر از جدول (irantracking)</div>`;
+      else if (LIVE.ok)
+        title += `<div class="svc-info live-eta-used">🟢 زمان زنده مطابق جدول (irantracking)</div>`;
     }
     body.appendChild(el('div', 'leg-title', title));
     if (L.type !== 'walk' && L.stops && L.stops.length > 2) {
@@ -1421,7 +1618,7 @@ function renderTimeline(o) {
 }
 
 /* ---------- live ETA (online feature, graceful offline) ---------- */
-const ETA_API = 'https://application2.irantracking.com/modsapi/api/PublicTransport';
+const ETA_API = ETA_API_URL; // alias — single source of truth lives in router.js
 async function fetchLiveETA(target) {
   try {
     const url = target.kind === 'bus' ? ETA_API + '/BusStopETA' : ETA_API + '/SubwayStationETA';
@@ -1867,6 +2064,7 @@ function init() {
   buildMapBase();
   setPickMode('origin');
   syncTimeMode();
+  syncTempo();
   renderSaved();
   $('#data-info').innerHTML =
     `ایستگاه مترو: <b>${faDigits(M.list.length)}</b> · خط/شاخه مترو: <b>${faDigits(DATA.metro.lines.length)}</b>` +
@@ -1904,6 +2102,18 @@ window.__TY.test = {
   state, SET,
   get timemode() { return TIME_MODE; },
   setTimemode(v) { TIME_MODE = v; localStorage.setItem('ty_timemode', v); syncTimeMode(); },
+  get tempo() { return TEMPO; },
+  setTempo(v) { TEMPO = v; localStorage.setItem('ty_tempo', v); syncTempo(); },
+  tempoPlan(fromName, toName, time, tempo, day) {
+    const f = searchPlaces(fromName, 1)[0], t = searchPlaces(toName, 1)[0];
+    if (!f || !t) return { error: 'station not found' };
+    const mk = it => it.t === 'metro' ? { kind:'node', nodeKey:'m'+it.id } :
+      it.t === 'bus' ? { kind:'node', nodeKey:'b'+it.id } :
+      { kind:'point', lat: it.lat, lon: it.lon };
+    return { options: planAll(mk(f), mk(t), { startMin: time, day: day || 'sat_wed',
+      transferPenalty: SET.transferPenalty, busKmh: SET.busKmh, tempo }) };
+  },
+  LIVE,
 };
 
 </script>

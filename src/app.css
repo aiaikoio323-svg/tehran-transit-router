@@ -173,6 +173,25 @@ body{min-height:100dvh; overscroll-behavior-y:none}
 .seg button.active{background:var(--accent); color:#06222e; font-weight:700; border-color:var(--accent)}
 .muted{color:var(--muted)} .small{font-size:.78rem}
 
+/* ---------- tempo (3-state transfer style) ---------- */
+#set-tempo{width:100%}
+#set-tempo button{white-space:nowrap; min-width:70px}
+.tempo-cmp{margin:8px 0 2px; display:flex; flex-direction:column; gap:5px}
+.tempo-cmp-row{display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+  background:var(--bg2); border:1px solid var(--line); border-radius:10px;
+  padding:6px 10px; font-size:.78rem}
+.tc-name{color:var(--txt); font-weight:700; min-width:86px}
+.tc-chip{background:var(--card2); border:1px solid var(--line); color:var(--muted);
+  border-radius:999px; padding:2px 9px; font-size:.72rem; white-space:nowrap}
+.tc-chip.faster{color:var(--accent2); border-color:rgba(126,224,164,.4)}
+.tc-chip.slower{color:#f5d68b; border-color:rgba(242,184,55,.4)}
+
+/* ---------- live banner ---------- */
+.live-banner{border-radius:12px; padding:8px 12px; font-size:.8rem; margin-bottom:9px}
+.live-banner.on{background:rgba(126,224,164,.09); border:1px solid rgba(126,224,164,.35); color:#b9ecd0}
+.live-banner.off{background:rgba(242,123,99,.08); border:1px solid rgba(242,123,99,.35); color:#f2c9c0}
+.live-eta-used{color:#9adcf5}
+
 /* ---------- live eta ---------- */
 .eta-btn{margin-top:6px; font-size:.75rem; padding:4px 11px}
 .eta-box{margin-top:7px; display:flex; flex-direction:column; gap:5px}
