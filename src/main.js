@@ -1176,6 +1176,7 @@ function init() {
   renderSaved();
   if (window.__TY.initLinesView) window.__TY.initLinesView();
   if (window.__TY.initFavs) window.__TY.initFavs();
+  if (typeof buildLiveBusPanel === 'function') { ensureLiveBusLayer(); buildLiveBusPanel(); }
   $('#data-info').innerHTML =
     `ایستگاه مترو: <b>${faDigits(M.list.length)}</b> · خط/شاخه مترو: <b>${faDigits(DATA.metro.lines.length)}</b>` +
     ` · ایستگاه اتوبوس: <b>${faDigits(B.list.length)}</b> · مسیر اتوبوس: <b>${faDigits(DATA.bus.routes.length)}</b>` +
