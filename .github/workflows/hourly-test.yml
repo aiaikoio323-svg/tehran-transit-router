@@ -50,7 +50,7 @@ jobs:
           python3 - <<'PYEOF'
           import re, json, pathlib
           html = pathlib.Path('app/tehran-router.html').read_text()
-          m = re.search(r'<script id="app-data" type="application/json">(.*?)</script>', html, re.S)
+          m = re.search(r'<script type="application/json" id="app-data">([\s\S]*?)</script>', html)
           data = m.group(1).replace('<\\/', '</')
           pathlib.Path('/tmp/app-data.json').write_text(data)
           print('data payload bytes:', len(data))
