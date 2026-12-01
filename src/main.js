@@ -119,6 +119,31 @@ $('#btn-gps').addEventListener('click', e => {
   }, { enableHighAccuracy: true, timeout: 12000 });
 });
 
+/* ---------- ride-hail tokens (settings) ---------- */
+function initRideTokenUI() {
+  const fill = () => {
+    const t = rideTokens();
+    const s = $('#tok-snapp'), p = $('#tok-tapsi');
+    if (s) s.value = t.snapp || '';
+    if (p) p.value = t.tapsi || '';
+  };
+  fill();
+  $('#btn-tok-snapp') && $('#btn-tok-snapp').addEventListener('click', () => {
+    saveRideToken('snapp', $('#tok-snapp').value);
+    toast(rideTokens().snapp ? 'توکن اسنپ ذخیره شد ✓ (دکمه ↻ روی کارت‌های تاکسی)' : 'خالی — ذخیره نشد');
+  });
+  $('#btn-tok-tapsi') && $('#btn-tok-tapsi').addEventListener('click', () => {
+    saveRideToken('tapsi', $('#tok-tapsi').value);
+    toast(rideTokens().tapsi ? 'توکن تپسی ذخیره شد ✓ (دکمه ↻ روی کارت‌های تاکسی)' : 'خالی — ذخیره نشد');
+  });
+  $('#btn-tok-snapp-del') && $('#btn-tok-snapp-del').addEventListener('click', () => {
+    clearRideToken('snapp'); fill(); toast('توکن اسنپ حذف شد');
+  });
+  $('#btn-tok-tapsi-del') && $('#btn-tok-tapsi-del').addEventListener('click', () => {
+    clearRideToken('tapsi'); fill(); toast('توکن تپسی حذف شد');
+  });
+}
+
 /* ---------- date/time ---------- */
 function initDateTime() {
   const now = new Date();
@@ -128,8 +153,7 @@ function initDateTime() {
 }
 function chosenStart() {
   const [h, m] = $('#inp-time').value.split(':').map(Number);
-  const d = new Date($('#inp-date').value + 'T00:00:00');
-  return (h || 0) * 60 + (m || 0) + (d.getTime() ? 0 : 0);
+  return (h || 0) * 60 + (m || 0);
 }
 function chosenDay() {
   const d = new Date($('#inp-date').value + 'T12:00:00');
@@ -238,11 +262,13 @@ function taxiCard() {
     <div class="taxi-fare">برآورد کرایه: <b>${faDigits(est.mid.toLocaleString('fa-IR'))}</b> تومان
       <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))} تا ${faDigits(est.high.toLocaleString('fa-IR'))} — قیمت‌گذاری پویا)</span>
       ${transitFare != null ? ` · حمل‌ونقل عمومی همین مسیر: <b>${faDigits(transitFare.toLocaleString('fa-IR'))} تومان</b>` : ''}</div>
+    <div class="taxi-live"></div>
     <div class="taxi-links">
-      <a class="chip" href="https://snapp.ir/apps/ride-hailing?origin=${c1[1]},${c1[0]}&destination=${c2[1]},${c2[0]}" target="_blank" rel="noopener">اسنپ 🚗</a>
-      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی 🚕</a>
-      <span class="taxi-note">درخواست با مختصات پیش‌فرض در اپ اصلی — قیمت نهایی در اپ نمایش داده می‌شود.</span>
+      <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${c2[1]}&dlng=${c2[0]}" target="_blank" rel="noopener">اسنپ 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${c1[1]},${c1[0]}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی 🚕</a>
+      <span class="taxi-note">برآورد آفلاین بر پایه فرمول رسمی؛ با دکمه ↻ قیمت لحظه‌ای (با توکن شخصی) گرفته می‌شود.</span>
     </div>`;
+  ridePriceRow(card.querySelector('.taxi-live'), c1[1], c1[0], c2[1], c2[0], est);
   return card;
 }
 
@@ -313,11 +339,57 @@ function firstMileCard(o) {
         · برآورد <b>${faDigits(est.mid.toLocaleString('fa-IR'))}</b> تومان
         <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))}–${faDigits(est.high.toLocaleString('fa-IR'))})</span></div>
     </div>
+    <div class="taxi-live"></div>
     <div class="taxi-links">
-      <a class="chip" href="https://snapp.ir/apps/ride-hailing?origin=${c1[1]},${c1[0]}&destination=${board.lat},${board.lon}" target="_blank" rel="noopener">درخواست اسنپ 🚗</a>
-      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${board.lat},${board.lon}" target="_blank" rel="noopener">درخواست تپسی 🚕</a>
-      <span class="taxi-note">با ${faDigits(tMin)} دقیقه صرفه‌جویی نسبت به پیاده‌روی${tMin >= walkMin ? '' : ''} — مقصد از پیش روی ایستگاه تنظیم شده.</span>
+      <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${board.lat}&dlng=${board.lon}" target="_blank" rel="noopener">اسنپ تا ایستگاه 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${c1[1]},${c1[0]}&drop=${board.lat},${board.lon}" target="_blank" rel="noopener">تپسی تا ایستگاه 🚕</a>
+      <span class="taxi-note">با ${faDigits(tMin)} دقیقه صرفه‌جویی نسبت به پیاده‌روی — مقصد از پیش روی ایستگاه تنظیم شده.</span>
     </div>`;
+  ridePriceRow(card.querySelector('.taxi-live'), c1[1], c1[0], board.lat, board.lon, est);
+  return card;
+}
+
+/* last-mile: from the final transit stop to the user's destination */
+function lastMileCard(o) {
+  if (!o || !o.legs.length) return null;
+  const c2 = nodeCoord(state.dest);
+  if (!c2) return null;
+  const vehLegs = o.legs.filter(L => L.type !== 'walk');
+  const lastVeh = vehLegs[vehLegs.length - 1];
+  if (!lastVeh) return null;
+  let alight = null;
+  if (lastVeh.type === 'bus') {
+    const codes = lastVeh.codes || [];
+    alight = B.byCode.get(codes[codes.length - 1]);
+  } else {
+    const ids = lastVeh.ids || [];
+    alight = M.byId.get(ids[ids.length - 1]);
+  }
+  if (!alight) return null;
+  const walkLegs = o.legs.filter(L => L.type === 'walk');
+  const lastWalk = walkLegs[walkLegs.length - 1];
+  const dWalk = lastWalk ? (lastWalk.meters || 0) : 0;
+  if (dWalk < 300) return null;
+  const walkMin = Math.round(lastWalk ? lastWalk.min : 0);
+  const dTaxi = hav(c2[1], c2[0], alight.lat, alight.lon);
+  const roadKm = dTaxi * 1.35 / 1000;
+  const tMin = Math.max(3, Math.round(roadKm / 25 * 60 + 2));
+  const est = rideHailEstimate(roadKm, tMin);
+  const card = el('div', 'taxi-card last-mile');
+  card.innerHTML = `<div class="taxi-head"><span class="t">🚕 از آخرین ایستگاه تا مقصد (تاکسی اینترنتی)</span></div>
+    <div class="fm-station">ایستگاه پیاده‌شدن: <b>${escapeHtml(alight.name)}</b> (${lastVeh.type === 'bus' ? '🚌 اتوبوس' : '🚇 مترو'})</div>
+    <div class="fm-compare">
+      <div class="fm-row">🚶 پیاده‌روی تا مقصد: <b>${faDigits(Math.round(dWalk))} متر</b> · ${faDigits(walkMin)} دقیقه</div>
+      <div class="fm-row">🚗 اسنپ/تپسی: <b>${faDigits((roadKm).toFixed(1))} کیلومتر</b> · ${faDigits(tMin)} دقیقه
+        · برآورد <b>${faDigits(est.mid.toLocaleString('fa-IR'))}</b> تومان
+        <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))}–${faDigits(est.high.toLocaleString('fa-IR'))})</span></div>
+    </div>
+    <div class="taxi-live"></div>
+    <div class="taxi-links">
+      <a class="chip" href="https://app.snapp.taxi/?lat=${alight.lat}&lng=${alight.lon}&dlat=${c2[1]}&dlng=${c2[0]}" target="_blank" rel="noopener">اسنپ تا مقصد 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${alight.lat},${alight.lon}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی تا مقصد 🚕</a>
+    </div>`;
+  ridePriceRow(card.querySelector('.taxi-live'), alight.lat, alight.lon, c2[1], c2[0], est);
   return card;
 }
 function legPoints(L) {
@@ -365,6 +437,8 @@ function renderResults(msTaken, note) {
   renderTimeline(state.options[0]);
   const fm = firstMileCard(state.options[0]);
   if (fm) box.appendChild(fm);
+  const lm = lastMileCard(state.options[0]);
+  if (lm) box.appendChild(lm);
   const tx = taxiCard();
   if (tx) box.appendChild(tx);
   if (msTaken > 60) toast('زمان محاسبه: ' + faDigits(msTaken) + ' میلی‌ثانیه');
@@ -547,17 +621,6 @@ async function refreshETAInto(etaBox, target) {
 }
 
 /* render one live-ETA fetch into a box (used by button + auto refresh) */
-async function refreshETAInto(etaBox, target) {
-  etaBox.innerHTML = '<div class="eta-loading">در حال دریافت…</div>';
-  const res = await fetchLiveETA(target);
-  etaBox.innerHTML = '';
-  if (!res || !res.length) {
-    etaBox.innerHTML = '<div class="eta-loading">زمان زنده‌ای گزارش نشد (شاید خارج سرویس یا آفلاین هستید)</div>';
-    return;
-  }
-  res.forEach(r => etaBox.appendChild(r));
-}
-
 /* ================= استعلام زمان رسیدن اتوبوس =================
    Three channels, one panel (by stop number OR map pick):
    1) آنلاین  — irantracking BusStopETA (live)
@@ -967,13 +1030,25 @@ function legEndpointCoord(o, L, which) {
   }
 }
 function epCoord(w) {
-  if (w.kind === 'point') return null;
-  if (w.kind === 'metro') { const s = M.list.find(x => x.name === w.name); return s ? [s.lon, s.lat] : null; }
-  const s = B.list.find(x => x.name === w.name); return s ? [s.lon, s.lat] : null;
+  if (w.kind === 'point') {
+    /* for the direct-walk option the endpoints ARE the od points */
+    const st = walkFromContext(w);
+    return st || null;
+  }
+  if (w.kind === 'metro') { const s = stByName(M.list, w.name); return s ? [s.lon, s.lat] : null; }
+  const s = stByName(B.list, w.name); return s ? [s.lon, s.lat] : null;
+}
+/* find station by name, resolving duplicates: prefer a station whose id/code appears in the current route leg */
+function stByName(list, name, near) {
+  const hits = list.filter(x => x.name === name);
+  if (!hits.length) return null;
+  if (hits.length === 1 || !near) return hits[0];
+  return hits.reduce((best, h) =>
+    hav(h.lat, h.lon, near[1], near[0]) < hav(best.lat, best.lon, near[1], near[0]) ? h : best);
 }
 function stopCoord(L, name) {
-  if (L.type === 'metro') { const s = M.list.find(x => x.name === name); return s ? [s.lon, s.lat] : null; }
-  const s = B.list.find(x => x.name === name); return s ? [s.lon, s.lat] : null;
+  if (L.type === 'metro') { const s = stByName(M.list, name); return s ? [s.lon, s.lat] : null; }
+  const s = stByName(B.list, name); return s ? [s.lon, s.lat] : null;
 }
 
 /* ---------- pan/zoom ---------- */
@@ -1093,11 +1168,14 @@ $('#btn-reset-settings').addEventListener('click', () => {
 /* ---------- init ---------- */
 function init() {
   initDateTime();
+  initRideTokenUI();
   updateODFields();
   buildMapBase();
   setPickMode('origin');
   syncTimeMode();
   renderSaved();
+  if (window.__TY.initLinesView) window.__TY.initLinesView();
+  if (window.__TY.initFavs) window.__TY.initFavs();
   $('#data-info').innerHTML =
     `ایستگاه مترو: <b>${faDigits(M.list.length)}</b> · خط/شاخه مترو: <b>${faDigits(DATA.metro.lines.length)}</b>` +
     ` · ایستگاه اتوبوس: <b>${faDigits(B.list.length)}</b> · مسیر اتوبوس: <b>${faDigits(DATA.bus.routes.length)}</b>` +
@@ -1135,3 +1213,12 @@ window.__TY.test = {
   get timemode() { return TIME_MODE; },
   setTimemode(v) { TIME_MODE = v; localStorage.setItem('ty_timemode', v); syncTimeMode(); },
 };
+
+/* point-kind walk endpoints: fall back to current od coordinates */
+function walkFromContext(w) {
+  if (w.name === 'موقعیت شما' && state.origin && state.origin.kind === 'point')
+    return [state.origin.lon, state.origin.lat];
+  if (w.name === 'مقصد' && state.dest && state.dest.kind === 'point')
+    return [state.dest.lon, state.dest.lat];
+  return null;
+}

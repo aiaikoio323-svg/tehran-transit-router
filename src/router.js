@@ -134,11 +134,17 @@ function planRoute(origin, dest, opts) {
           const tt = (BTT.get(e.routeIdx) || {})[day] || BTT_DEFAULT;
           const t0 = Math.max(t, tt.first);
           if (t0 > tt.last) continue;
-          const waitMin = tt.gap / 2;
+          /* time-aware wait: position within the current headway cycle.
+             phase ∈ [0,1) — where we are between two buses; wait is the
+             remainder of the cycle (bounded 1..headway), instead of the old
+             flat gap/2 which underestimated waits right after a departure. */
+          const headway = Math.max(3, tt.gap);
+          const phase = ((t - tt.first) / headway) % 1;
+          const waitMin = Math.max(1, Math.round(headway * (phase < 0 ? 0.5 : 1 - phase)));
           board = true;
-          depT = t0 + waitMin;
+          depT = t + waitMin;
           newT = depT + segMin;
-          if (newT - tt.last > tt.gap * 1.5) continue;
+          if (newT - tt.last > headway * 1.5) continue;
         }
         if (newT - startMin > MAX_MIN) continue;
         let g2 = g + cost(newT - t, true);
@@ -332,7 +338,7 @@ function planAll(origin, dest, opts) {
       options.push({ tag:'walk', label:'پیاده‌روی مستقیم', totalMin: Math.round(wm),
         endMin: opts.startMin + wm, transfers: 0, walkMeters: Math.round(d),
         walkMin: Math.round(wm), legs: [{ type:'walk', min: wm, meters: d,
-          from: { name: 'موقعیت شما' }, to: { name: 'مقصد' } }],
+          from: { name: 'موقعیت شما', kind: 'point' }, to: { name: 'مقصد', kind: 'point' } }],
         segs: [{ type:'walk', min: Math.round(wm), color:'#6b7a9c' }] });
     }
   }

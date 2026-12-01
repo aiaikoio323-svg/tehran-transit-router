@@ -24,6 +24,8 @@
       <button class="tab active" data-view="plan" role="tab">مسیریابی</button>
       <button class="tab" data-view="map" role="tab">نقشه</button>
       <button class="tab" data-view="settings" role="tab">تنظیمات</button>
+      <button class="tab" data-view="lines" role="tab">خطوط</button>
+      <button class="tab" data-view="favorites" role="tab">علاقه‌مندی‌ها</button>
     </nav>
   </header>
 
@@ -131,11 +133,69 @@
           </div>
         </div>
       </div>
+      <div class="card" id="card-ride-tokens">
+        <h2>🚕 کرایه آنلاین اسنپ/تپسی (اختیاری)</h2>
+        <p class="muted small">قیمت لحظه‌ای اسنپ و تپسی فقط با توکن شخصی مسافر قابل استعلام است (API عمومی ندارند). توکن فقط روی همین دستگاه ذخیره می‌شود و به هیچ سروری فرستاده نمی‌شود. با پر کردن توکن، دکمه ↻ روی کارت‌های تاکسی قیمت واقعی را می‌گیرد.</p>
+        <div class="setting">
+          <label>توکن اسنپ (Bearer)</label>
+          <div class="row gap">
+            <input type="password" id="tok-snapp" placeholder="Bearer اسنپ — از app.snapp.taxi" autocomplete="off" style="flex:1;min-width:0">
+            <button class="chip" id="btn-tok-snapp">ذخیره</button>
+            <button class="chip" id="btn-tok-snapp-del">✕</button>
+          </div>
+        </div>
+        <div class="setting">
+          <label>توکن تپسی (token cookie)</label>
+          <div class="row gap">
+            <input type="password" id="tok-tapsi" placeholder="توکن تپسی — از app.tapsi.cab" autocomplete="off" style="flex:1;min-width:0">
+            <button class="chip" id="btn-tok-tapsi">ذخیره</button>
+            <button class="chip" id="btn-tok-tapsi-del">✕</button>
+          </div>
+        </div>
+        <p class="muted small">چطور توکن بگیرم؟ وب‌اپ <b>app.snapp.taxi</b> یا <b>app.tapsi.cab</b> را باز کنید، با شماره موبایل (کد پیامکی) وارد شوید، بعد در همان صفحه این دستور را در Console مرورگر اجرا کنید:<br>
+        <code style="direction:ltr">tapsi:</code> <code style="direction:ltr">document.cookie</code> → مقدار <code style="direction:ltr">token=…</code> را کپی کنید.<br>
+        <code style="direction:ltr">snapp:</code> <code style="direction:ltr">localStorage.getItem('token')</code> (یا کلیدهای <code style="direction:ltr">localStorage</code> شامل token) را کپی کنید.<br>
+        هر ~۱۴ روز توکن منقضی می‌شود و باید تازه شود.<br><b>محدودیت:</b> تپسی از داخل همین اپ آنلاین جواب می‌دهد (CORS آزاد)؛ API اسنپ از مرورگر مسدود است — قیمت اسنپ را با دکمه «اسنپ» در وب‌اپ رسمی ببینید.</p>
+      </div>
       <div class="card">
         <h2>درباره داده‌ها</h2>
         <p class="muted small" id="data-info"></p>
         <p class="muted small">منابع: زمان‌بندی رسمی مترو (بروزرسانی ۱۴۰۵) از مترویاب، شبکه و جدول اتوبوس از سرویس رسمی BusETA (دامپ ۲۱ نوامبر ۲۰۲۶)، مکان‌های مهم از دیتابیس آفلاین اپ BusETA. محاسبات کاملاً آفلاین روی دستگاه شما انجام می‌شود؛ دکمه «⏱ زنده» در صورت اتصال اینترنت، زمان‌های رسیدن لحظه‌ای را از سرویس رسمی BusETA می‌گیرد.</p>
         <button class="chip" id="btn-reset-settings">بازنشانی تنظیمات</button>
+      </div>
+    </section>
+    <section id="view-lines" class="view" aria-label="خطوط">
+      <div class="card">
+        <h2>🗺 چارت شبکه خطوط</h2>
+        <div class="lines-controls">
+          <div class="seg" id="lines-mode">
+            <button data-v="metro" class="active">مترو</button>
+            <button data-v="bus">اتوبوس</button>
+            <button data-v="combined">ترکیبی</button>
+          </div>
+        </div>
+        <div id="bus-line-picker" class="hidden">
+          <label class="small muted">انتخاب خط اتوبوس:</label>
+          <div id="bus-line-chips" class="chips-wrap"></div>
+        </div>
+        <div id="lines-canvas-wrap">
+          <svg id="lines-svg" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div id="lines-legend" class="lines-legend"></div>
+        <p class="muted small" id="lines-info"></p>
+      </div>
+    </section>
+    <section id="view-favorites" class="view" aria-label="علاقه‌مندی‌ها">
+      <div class="card">
+        <h2>⭐ ایستگاه‌های علاقه‌مندی</h2>
+        <p class="muted small">هر ایستگاه را از پاپ‌آپ نقشه یا چارت خطوط با ⭐ اضافه کنید. زمان رسیدن زنده هر ۲ دقیقه به‌روزرسانی می‌شود.</p>
+        <label class="fav-autoswitch"><input type="checkbox" id="fav-auto" checked>
+          به‌روزرسانی خودکار زنده (هر ۲ دقیقه)</label>
+        <div id="fav-list" class="fav-list"></div>
+      </div>
+      <div id="fav-empty" class="fav-empty hidden">
+        <div>هنوز ایستگاهی اضافه نکرده‌اید.</div>
+        <div class="muted small">ایستگاه‌ها را از تب نقشه یا خطوط با ⭐ ثبت کنید؛ اینجا زمان رسیدن زنده‌شان را دنبال کنید.</div>
       </div>
     </section>
   </main>

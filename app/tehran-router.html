@@ -278,6 +278,15 @@ body{min-height:100dvh; overscroll-behavior-y:none}
   #view-plan .card.form-card{max-width:640px}
 }
 
+/* live ride-hail fare rows (fare.js) */
+.fare-live-row{display:flex; gap:7px; margin-top:8px; flex-wrap:wrap; align-items:center}
+.fare-live-row .fl-label{font-size:.78rem; color:var(--muted)}
+.fare-live-row .fl-btn b{min-width:4.2em; display:inline-block; text-align:center}
+.fare-live-row .fl-btn.ok b{color:#0a7d4b}
+.fare-live-row.loading .fl-btn{opacity:.55}
+.fare-live-row .fl-note{font-size:.68rem; color:var(--muted); flex-basis:100%}
+#card-ride-tokens input{background:var(--bg); border:1px solid var(--line); border-radius:var(--r); padding:7px 9px; color:var(--fg); font-size:.8rem}
+
 </style>
 </head>
 <body>
@@ -294,6 +303,8 @@ body{min-height:100dvh; overscroll-behavior-y:none}
       <button class="tab active" data-view="plan" role="tab">مسیریابی</button>
       <button class="tab" data-view="map" role="tab">نقشه</button>
       <button class="tab" data-view="settings" role="tab">تنظیمات</button>
+      <button class="tab" data-view="lines" role="tab">خطوط</button>
+      <button class="tab" data-view="favorites" role="tab">علاقه‌مندی‌ها</button>
     </nav>
   </header>
 
@@ -401,11 +412,69 @@ body{min-height:100dvh; overscroll-behavior-y:none}
           </div>
         </div>
       </div>
+      <div class="card" id="card-ride-tokens">
+        <h2>🚕 کرایه آنلاین اسنپ/تپسی (اختیاری)</h2>
+        <p class="muted small">قیمت لحظه‌ای اسنپ و تپسی فقط با توکن شخصی مسافر قابل استعلام است (API عمومی ندارند). توکن فقط روی همین دستگاه ذخیره می‌شود و به هیچ سروری فرستاده نمی‌شود. با پر کردن توکن، دکمه ↻ روی کارت‌های تاکسی قیمت واقعی را می‌گیرد.</p>
+        <div class="setting">
+          <label>توکن اسنپ (Bearer)</label>
+          <div class="row gap">
+            <input type="password" id="tok-snapp" placeholder="Bearer اسنپ — از app.snapp.taxi" autocomplete="off" style="flex:1;min-width:0">
+            <button class="chip" id="btn-tok-snapp">ذخیره</button>
+            <button class="chip" id="btn-tok-snapp-del">✕</button>
+          </div>
+        </div>
+        <div class="setting">
+          <label>توکن تپسی (token cookie)</label>
+          <div class="row gap">
+            <input type="password" id="tok-tapsi" placeholder="توکن تپسی — از app.tapsi.cab" autocomplete="off" style="flex:1;min-width:0">
+            <button class="chip" id="btn-tok-tapsi">ذخیره</button>
+            <button class="chip" id="btn-tok-tapsi-del">✕</button>
+          </div>
+        </div>
+        <p class="muted small">چطور توکن بگیرم؟ وب‌اپ <b>app.snapp.taxi</b> یا <b>app.tapsi.cab</b> را باز کنید، با شماره موبایل (کد پیامکی) وارد شوید، بعد در همان صفحه این دستور را در Console مرورگر اجرا کنید:<br>
+        <code style="direction:ltr">tapsi:</code> <code style="direction:ltr">document.cookie</code> → مقدار <code style="direction:ltr">token=…</code> را کپی کنید.<br>
+        <code style="direction:ltr">snapp:</code> <code style="direction:ltr">localStorage.getItem('token')</code> (یا کلیدهای <code style="direction:ltr">localStorage</code> شامل token) را کپی کنید.<br>
+        هر ~۱۴ روز توکن منقضی می‌شود و باید تازه شود.<br><b>محدودیت:</b> تپسی از داخل همین اپ آنلاین جواب می‌دهد (CORS آزاد)؛ API اسنپ از مرورگر مسدود است — قیمت اسنپ را با دکمه «اسنپ» در وب‌اپ رسمی ببینید.</p>
+      </div>
       <div class="card">
         <h2>درباره داده‌ها</h2>
         <p class="muted small" id="data-info"></p>
         <p class="muted small">منابع: زمان‌بندی رسمی مترو (بروزرسانی ۱۴۰۵) از مترویاب، شبکه و جدول اتوبوس از سرویس رسمی BusETA (دامپ ۲۱ نوامبر ۲۰۲۶)، مکان‌های مهم از دیتابیس آفلاین اپ BusETA. محاسبات کاملاً آفلاین روی دستگاه شما انجام می‌شود؛ دکمه «⏱ زنده» در صورت اتصال اینترنت، زمان‌های رسیدن لحظه‌ای را از سرویس رسمی BusETA می‌گیرد.</p>
         <button class="chip" id="btn-reset-settings">بازنشانی تنظیمات</button>
+      </div>
+    </section>
+    <section id="view-lines" class="view" aria-label="خطوط">
+      <div class="card">
+        <h2>🗺 چارت شبکه خطوط</h2>
+        <div class="lines-controls">
+          <div class="seg" id="lines-mode">
+            <button data-v="metro" class="active">مترو</button>
+            <button data-v="bus">اتوبوس</button>
+            <button data-v="combined">ترکیبی</button>
+          </div>
+        </div>
+        <div id="bus-line-picker" class="hidden">
+          <label class="small muted">انتخاب خط اتوبوس:</label>
+          <div id="bus-line-chips" class="chips-wrap"></div>
+        </div>
+        <div id="lines-canvas-wrap">
+          <svg id="lines-svg" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+        <div id="lines-legend" class="lines-legend"></div>
+        <p class="muted small" id="lines-info"></p>
+      </div>
+    </section>
+    <section id="view-favorites" class="view" aria-label="علاقه‌مندی‌ها">
+      <div class="card">
+        <h2>⭐ ایستگاه‌های علاقه‌مندی</h2>
+        <p class="muted small">هر ایستگاه را از پاپ‌آپ نقشه یا چارت خطوط با ⭐ اضافه کنید. زمان رسیدن زنده هر ۲ دقیقه به‌روزرسانی می‌شود.</p>
+        <label class="fav-autoswitch"><input type="checkbox" id="fav-auto" checked>
+          به‌روزرسانی خودکار زنده (هر ۲ دقیقه)</label>
+        <div id="fav-list" class="fav-list"></div>
+      </div>
+      <div id="fav-empty" class="fav-empty hidden">
+        <div>هنوز ایستگاهی اضافه نکرده‌اید.</div>
+        <div class="muted small">ایستگاه‌ها را از تب نقشه یا خطوط با ⭐ ثبت کنید؛ اینجا زمان رسیدن زنده‌شان را دنبال کنید.</div>
       </div>
     </section>
   </main>
@@ -827,11 +896,17 @@ function planRoute(origin, dest, opts) {
           const tt = (BTT.get(e.routeIdx) || {})[day] || BTT_DEFAULT;
           const t0 = Math.max(t, tt.first);
           if (t0 > tt.last) continue;
-          const waitMin = tt.gap / 2;
+          /* time-aware wait: position within the current headway cycle.
+             phase ∈ [0,1) — where we are between two buses; wait is the
+             remainder of the cycle (bounded 1..headway), instead of the old
+             flat gap/2 which underestimated waits right after a departure. */
+          const headway = Math.max(3, tt.gap);
+          const phase = ((t - tt.first) / headway) % 1;
+          const waitMin = Math.max(1, Math.round(headway * (phase < 0 ? 0.5 : 1 - phase)));
           board = true;
-          depT = t0 + waitMin;
+          depT = t + waitMin;
           newT = depT + segMin;
-          if (newT - tt.last > tt.gap * 1.5) continue;
+          if (newT - tt.last > headway * 1.5) continue;
         }
         if (newT - startMin > MAX_MIN) continue;
         let g2 = g + cost(newT - t, true);
@@ -1025,7 +1100,7 @@ function planAll(origin, dest, opts) {
       options.push({ tag:'walk', label:'پیاده‌روی مستقیم', totalMin: Math.round(wm),
         endMin: opts.startMin + wm, transfers: 0, walkMeters: Math.round(d),
         walkMin: Math.round(wm), legs: [{ type:'walk', min: wm, meters: d,
-          from: { name: 'موقعیت شما' }, to: { name: 'مقصد' } }],
+          from: { name: 'موقعیت شما', kind: 'point' }, to: { name: 'مقصد', kind: 'point' } }],
         segs: [{ type:'walk', min: Math.round(wm), color:'#6b7a9c' }] });
     }
   }
@@ -1052,6 +1127,565 @@ function planAll(origin, dest, opts) {
 
 window.__TY.planRoute = planRoute;
 window.__TY.planAll = planAll;
+
+'use strict';
+/* ================= تهران‌یاب — lines chart view ================= */
+/* Network diagram: metro lines / one bus line / combined, drawn on #lines-svg
+   with the same projection as the map (lon, -lat). Stations are clickable:
+   click → station popup (origin/dest/live/favorite) via showStationPopup. */
+
+const LINES_VIEW = { mode: 'metro', busIdx: -1 };
+
+/* collect each bus route's ordered stop chain.
+   RAW.bus.seq is an array of [rid, [codes...]] entries. */
+const BUS_SEQ_BY_RID = new Map();
+for (const item of RAW.bus.seq) {
+  if (!Array.isArray(item)) continue;
+  const rid = item[0], codes = item[1];
+  if (Array.isArray(rid) && Array.isArray(codes)) { /* nested-safe */ }
+  if (codes && !BUS_SEQ_BY_RID.has(rid)) BUS_SEQ_BY_RID.set(rid, codes);
+  else if (Array.isArray(item[0]) && !BUS_SEQ_BY_RID.has(item[0][0])) {
+    BUS_SEQ_BY_RID.set(item[0][0], item[0][1]);
+  }
+}
+function busRouteChain(routeIdx) {
+  const route = DATA.bus.routes[routeIdx];
+  if (!route) return null;
+  const codes = BUS_SEQ_BY_RID.get(route[0]) || [];
+  return codes.map(c => B.byCode.get(c)).filter(Boolean);
+}
+
+/* ---- render metro chart (all lines, colored) ---- */
+function renderMetroChart(svg) {
+  for (const L of DATA.metro.lines) {
+    const edges = DATA.metro.connections.filter(c => c[0] === L.id);
+    if (!edges.length) continue;
+    const adj = new Map(), deg = new Map();
+    for (const [, a, b] of edges) {
+      if (!adj.has(a)) adj.set(a, []); adj.get(a).push(b);
+      if (!adj.has(b)) adj.set(b, []); adj.get(b).push(a);
+      deg.set(a, (deg.get(a) || 0) + 1); deg.set(b, (deg.get(b) || 0) + 1);
+    }
+    const used = new Set(), chains = [];
+    const walk = n => { const ch = [n]; used.add(n); let cur = n;
+      for (;;) { const nxt = (adj.get(cur) || []).filter(x => !used.has(x));
+        if (!nxt.length) break; const pick = nxt.find(x => (deg.get(x) || 9) > 2 ? false : true) || nxt[0];
+        ch.push(pick); used.add(pick); cur = pick; } return ch; };
+    for (const [n, d] of deg) if (d === 1 && !used.has(n)) chains.push(walk(n));
+    for (const n of adj.keys()) if (!used.has(n)) chains.push(walk(n));
+    const color = lineColor(L.name);
+    for (const chain of chains) {
+      if (chain.length < 2) continue;
+      const p = svgEl('polyline');
+      p.setAttribute('points', chain.map(id => {
+        const s = M.byId.get(id); return s ? `${s.lon},${-s.lat}` : '';
+      }).filter(Boolean).join(' '));
+      p.setAttribute('fill', 'none'); p.setAttribute('stroke', color);
+      p.setAttribute('stroke-width', 0.0055); p.setAttribute('stroke-opacity', '0.9');
+      p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+      svg.appendChild(p);
+    }
+  }
+  /* metro station circles (interactive) */
+  const layer = svgEl('g');
+  for (const s of M.list) {
+    const main = (s.lines || [])[0];
+    const L = LID2LINE.get(main);
+    const color = L ? lineColor(L.name) : '#9aa5b5';
+    const g = svgEl('g'); g.classList.add('lg-station'); g.dataset.sid = s.id;
+    const c = svgEl('circle');
+    c.setAttribute('cx', s.lon); c.setAttribute('cy', -s.lat);
+    c.setAttribute('r', s.transfer ? 0.008 : 0.0048);
+    c.setAttribute('fill', s.transfer ? '#e8eefc' : color);
+    c.setAttribute('stroke', color); c.setAttribute('stroke-width', 0.0028);
+    g.appendChild(c);
+    layer.appendChild(g);
+  }
+  svg.appendChild(layer);
+  layer.addEventListener('click', e => {
+    const g = e.target.closest('g[data-sid]'); if (!g) return;
+    e.stopPropagation();
+    const s = M.byId.get(+g.dataset.sid);
+    if (s) showStationPopup(s);
+  });
+}
+
+/* ---- render one bus line (chain polyline + stops) ---- */
+function renderBusChart(svg, routeIdx) {
+  const chain = busRouteChain(routeIdx);
+  if (!chain || chain.length < 2) return false;
+  const p = svgEl('polyline');
+  p.setAttribute('points', chain.map(s => `${s.lon},${-s.lat}`).join(' '));
+  p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#f2b837');
+  p.setAttribute('stroke-width', 0.006); p.setAttribute('stroke-opacity', '0.95');
+  p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(p);
+  const layer = svgEl('g');
+  layer.dataset.for = 'bus' + routeIdx;
+  for (const s of chain) {
+    const c = svgEl('circle');
+    c.setAttribute('cx', s.lon); c.setAttribute('cy', -s.lat);
+    c.setAttribute('r', 0.0042); c.setAttribute('fill', '#f2b837');
+    c.setAttribute('stroke', '#08131f'); c.setAttribute('stroke-width', 0.0018);
+    c.dataset.bcode = s.code;
+    layer.appendChild(c);
+  }
+  svg.appendChild(layer);
+  layer.addEventListener('click', e => {
+    const t = e.target.closest('circle[data-bcode]'); if (!t) return;
+    e.stopPropagation();
+    const s = B.byCode.get(+t.dataset.bcode);
+    if (s) showBusStationPopup(s);
+  });
+  return true;
+}
+
+/* ---- combined: metro + ALL bus routes in one canvas ---- */
+function renderCombinedChart(svg) {
+  renderMetroChart(svg);
+  const busLayer = svgEl('g'); busLayer.style.opacity = '0.55';
+  for (let i = 0; i < DATA.bus.routes.length; i++) {
+    const chain = busRouteChain(i);
+    if (!chain || chain.length < 2) continue;
+    const p = svgEl('polyline');
+    p.setAttribute('points', chain.map(s => `${s.lon},${-s.lat}`).join(' '));
+    p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#f2b837');
+    p.setAttribute('stroke-width', 0.0028); p.setAttribute('stroke-opacity', '0.6');
+    p.setAttribute('stroke-linecap', 'round');
+    busLayer.appendChild(p);
+  }
+  svg.appendChild(busLayer);
+}
+
+/* ---- view bounds ---- */
+function linesBounds(mode, routeIdx) {
+  let mnLon = Infinity, mxLon = -Infinity, mnLat = Infinity, mxLat = -Infinity;
+  const acc = (lat, lon) => { mnLon = Math.min(mnLon, lon); mxLon = Math.max(mxLon, lon);
+    mnLat = Math.min(mnLat, lat); mxLat = Math.max(mxLat, lat); };
+  if (mode === 'bus' && routeIdx >= 0) {
+    const chain = busRouteChain(routeIdx) || [];
+    for (const s of chain) acc(s.lat, s.lon);
+  } else { for (const s of M.list) acc(s.lat, s.lon); }
+  if (mnLon === Infinity) { mnLon = 51.0; mxLon = 51.6; mnLat = 35.6; mxLat = 35.85; }
+  return [mnLon, mxLon, mnLat, mxLat];
+}
+
+function svgEl(tag) { return document.createElementNS('http://www.w3.org/2000/svg', tag); }
+
+/* ---- main render ---- */
+function renderLinesView() {
+  const svg = $('#lines-svg'); if (!svg) return;
+  const mode = LINES_VIEW.mode;
+  svg.innerHTML = '';
+  /* fit viewBox to content */
+  const [mnL, mxL, mnA, mxA] = linesBounds(mode, LINES_VIEW.busIdx);
+  const pad = (mode === 'bus') ? 0.01 : 0.02;
+  const x0 = mnL - pad, x1 = mxL + pad, y0 = -(mxA + pad), y1 = -(mnA - pad);
+  svg.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+  if (mode === 'metro') renderMetroChart(svg);
+  else if (mode === 'bus') {
+    if (!renderBusChart(svg, LINES_VIEW.busIdx)) {
+      LINES_VIEW.mode = 'metro'; syncLinesModeUI(); renderMetroChart(svg);
+    }
+  } else renderCombinedChart(svg);
+
+  /* legend + info */
+  const lg = $('#lines-legend'), info = $('#lines-info');
+  lg.innerHTML = ''; info.textContent = '';
+  if (mode === 'metro' || mode === 'combined') {
+    for (const L of DATA.metro.lines) {
+      const it = el('span', 'lg'); it.innerHTML =
+        `<span class="sw" style="background:${lineColor(L.name)}"></span>خط ${faDigits(L.number)}`;
+      lg.appendChild(it);
+    }
+    if (mode === 'combined') lg.appendChild(el('span', 'lg',
+      '<span class="sw" style="background:#f2b837"></span>خطوط اتوبوس (همه)'));
+    info.textContent = mode === 'metro'
+      ? 'چارت کامل خطوط مترو تهران — برای امکانات و انتخاب مبدا/مقصد روی هر ایستگاه بزنید.'
+      : 'چارت ترکیبی: مترو + همه خطوط اتوبوس — تقاطع‌ها را ببینید؛ روی ایستگاه مترو کلیک کنید.';
+  } else {
+    const r = DATA.bus.routes[LINES_VIEW.busIdx];
+    if (r) {
+      const tt = (BTT.get(LINES_VIEW.busIdx) || {}).sat_wed || BTT_DEFAULT;
+      lg.appendChild(el('span', 'lg',
+        `<span class="sw" style="background:#f2b837"></span>خط ${faDigits(String(r[1]))} (${r[2] === 'B' ? 'دوطرفه' : 'حلقه‌ای'})`));
+      info.textContent = `${r[4]} ← ${r[5]} · ${faDigits(busRouteChain(LINES_VIEW.busIdx)?.length || 0)} ایستگاه · سرویس ${linesFmtHM(tt.first)} تا ${linesFmtHM(tt.last)} · سرفاصله ${faDigits(tt.gap)} دقیقه`;
+    }
+  }
+}
+
+function linesFmtHM(min) { const h = Math.floor(min / 60) % 24, m = Math.round(min % 60);
+  return faDigits(String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0')); }
+
+function syncLinesModeUI() {
+  document.querySelectorAll('#lines-mode button').forEach(b =>
+    b.classList.toggle('active', b.dataset.v === LINES_VIEW.mode));
+  $('#bus-line-picker').classList.toggle('hidden', LINES_VIEW.mode !== 'bus');
+}
+
+function buildBusLineChips() {
+  const box = $('#bus-line-chips'); if (!box) return;
+  box.innerHTML = '';
+  /* BRT corridors first (type 1), then regular lines */
+  const groups = [
+    { label: 'تندرو (BRT)', filter: r => r[3] === 1 },
+    { label: 'معمولی', filter: r => r[3] !== 1 },
+  ];
+  for (const g of groups) {
+    let n = 0;
+    for (let i = 0; i < DATA.bus.routes.length; i++) {
+      const r = DATA.bus.routes[i];
+      if (!g.filter(r)) continue;
+      if (n === 0) box.appendChild(el('span', 'bl-group', g.label));
+      n++;
+      const chip = el('button', 'bl-chip', faDigits(String(r[1])));
+      chip.dataset.idx = i;
+      chip.title = `${r[4]} ← ${r[5]}`;
+      chip.addEventListener('click', () => {
+        LINES_VIEW.busIdx = i;
+        document.querySelectorAll('.bl-chip').forEach(c => c.classList.toggle('active', c === chip));
+        renderLinesView();
+      });
+      box.appendChild(chip);
+    }
+  }
+}
+
+function initLinesView() {
+  if (!document.getElementById('lines-svg')) return;
+  document.querySelectorAll('#lines-mode button').forEach(b =>
+    b.addEventListener('click', () => {
+      LINES_VIEW.mode = b.dataset.v;
+      if (LINES_VIEW.mode === 'bus' && LINES_VIEW.busIdx < 0) LINES_VIEW.busIdx = 0;
+      syncLinesModeUI(); renderLinesView();
+    }));
+  buildBusLineChips();
+  /* default bus selection marker */
+  const first = document.querySelector('.bl-chip'); if (first) first.classList.add('active');
+  LINES_VIEW.busIdx = 0;
+  renderLinesView();
+}
+
+/* expose for main.js init */
+window.__TY.initLinesView = initLinesView;
+
+
+'use strict';
+/* ================= تهران‌یاب — favorites with live 2-min auto refresh ================= */
+const FAV_KEY = 'ty_favs';
+const FAV_INTERVAL_MS = 2 * 60 * 1000;   // user-requested: every 2 minutes
+const FAV_STATE = { timer: null };
+
+function getFavs() {
+  try {
+    const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+    return Array.isArray(v) ? v.filter(f => f && f.kind && f.id != null) : [];
+  } catch (e) { return []; }
+}
+function setFavs(a) { localStorage.setItem(FAV_KEY, JSON.stringify(a)); }
+function isFav(kind, id) {
+  return getFavs().some(f => f.kind === kind && String(f.id) === String(id));
+}
+function toggleFav(kind, id) {
+  let a = getFavs();
+  if (isFav(kind, id)) { a = a.filter(f => !(f.kind === kind && String(f.id) === String(id)));
+    setFavs(a); renderFavs(); toast('از علاقه‌مندی‌ها حذف شد'); return false; }
+  const st = kind === 'metro' ? M.byId.get(id) : B.byCode.get(id);
+  if (!st) return false;
+  a.unshift({ kind, id, name: st.name, added: Date.now() });
+  setFavs(a); renderFavs();
+  toast('به علاقه‌مندی‌ها اضافه شد ⭐');
+  return true;
+}
+
+function favTargetOf(f) {
+  return f.kind === 'metro'
+    ? { kind: 'metro', id: f.id }
+    : { kind: 'bus', code: f.id };
+}
+
+/* live ETA supported? (same channels the rest of the app uses) */
+function favETASupported(f) {
+  return f.kind === 'metro'
+    ? !!(DATA.metro.eta && DATA.metro.eta[f.id])
+    : !!(f.id && B.byCode.get(f.id));
+}
+
+async function refreshFavItem(f, box) {
+  const target = favTargetOf(f);
+  box.innerHTML = '<div class="eta-loading">در حال دریافت…</div>';
+  const rows = await fetchLiveETA(target);
+  box.innerHTML = '';
+  if (!rows || !rows.length) {
+    box.innerHTML = '<div class="eta-loading">زمان زنده‌ای گزارش نشد (آفلاین یا خارج سرویس)</div>';
+    return;
+  }
+  rows.slice(0, 4).forEach(r => box.appendChild(r));
+}
+
+function renderFavs() {
+  const list = $('#fav-list'), empty = $('#fav-empty');
+  if (!list || !empty) return;
+  const items = getFavs();
+  empty.classList.toggle('hidden', !!items.length);
+  list.innerHTML = '';
+  for (const f of items) {
+    const st = f.kind === 'metro' ? M.byId.get(f.id) : B.byCode.get(f.id);
+    const card = el('div', 'fav-item');
+    /* header: icon + name + remove */
+    const head = el('div', 'fav-head');
+    const icon = f.kind === 'metro' ? '🚇' : '🚌';
+    const linesSub = f.kind === 'metro' && st && st.lines && st.lines.length
+      ? (st.lines.map(lid => { const L = LID2LINE.get(lid);
+          return L ? 'خط ' + faDigits(L.number) : ''; }).filter(Boolean).join('، '))
+      : 'ایستگاه اتوبوس';
+    head.innerHTML = `<div class="fx"><div><b>${icon} ${escapeHtml(f.name || (st ? st.name : ''))}</b>` +
+      `<div class="sub">${linesSub}</div></div></div>`;
+    const del = el('button', 'chip', '✕');
+    del.title = 'حذف از علاقه‌مندی‌ها';
+    del.addEventListener('click', () => { toggleFav(f.kind, f.id); });
+    head.appendChild(del);
+    card.appendChild(head);
+
+    /* facilities (metro) */
+    if (f.kind === 'metro' && st && st.facilities && st.facilities.length) {
+      const fac = el('div', 'fav-fac');
+      st.facilities.forEach(x => fac.appendChild(el('span', null, escapeHtml(x))));
+      card.appendChild(fac);
+    }
+
+    /* buttons: live refresh, origin, dest */
+    const btns = el('div', 'fav-btns');
+    const eta = el('button', 'chip', '⏱ زمان‌های زنده');
+    const org = el('button', 'chip', '🎯 مبدأ');
+    const dst = el('button', 'chip', '🏁 مقصد');
+    org.addEventListener('click', () => {
+      setOD('origin', { kind: 'node', nodeKey: (f.kind === 'metro' ? 'm' : 'b') + f.id,
+        label: f.name + (f.kind === 'metro' ? ' (مترو)' : ' (اتوبوس)') });
+      document.querySelector('.tab[data-view="plan"]').click();
+    });
+    dst.addEventListener('click', () => {
+      setOD('dest', { kind: 'node', nodeKey: (f.kind === 'metro' ? 'm' : 'b') + f.id,
+        label: f.name + (f.kind === 'metro' ? ' (مترو)' : ' (اتوبوس)') });
+      document.querySelector('.tab[data-view="plan"]').click();
+    });
+    const etaBox = el('div', 'eta-box fav-eta hidden');
+    eta.addEventListener('click', async () => {
+      if (etaBox.classList.contains('hidden')) {
+        etaBox.classList.remove('hidden');
+        await refreshFavItem(f, etaBox);
+      } else etaBox.classList.add('hidden');
+    });
+    btns.appendChild(eta); btns.appendChild(org); btns.appendChild(dst);
+    card.appendChild(btns);
+    card.appendChild(etaBox);
+    const stamp = el('div', 'fav-refreshed'); card.appendChild(stamp);
+    list.appendChild(card);
+    f._box = etaBox; f._stamp = stamp;   // for auto-refresh loop
+  }
+}
+
+/* ---- 2-minute auto refresh loop (user-visible toggle) ---- */
+function favRefreshOnce() {
+  const items = getFavs();
+  let i = 0;
+  const step = () => {
+    if (i >= items.length) return;
+    const f = items[i++];
+    if (!favETASupported(f)) return step();
+    const target = favTargetOf(f);
+    fetchLiveETA(target).then(rows => {
+      const card = document.querySelectorAll('#fav-list .fav-item')[i - 1];
+      const box = card && card.querySelector('.fav-eta');
+      if (box && !box.classList.contains('hidden') && rows && rows.length) {
+        box.innerHTML = ''; rows.slice(0, 4).forEach(r => box.appendChild(r));
+      }
+      if (card) { const st = card.querySelector('.fav-refreshed');
+        if (st) st.textContent = 'آخرین به‌روزرسانی: ' + fmtClock(Date.now()); }
+      step();
+    }).catch(() => step());
+  };
+  step();
+}
+function fmtClock(ms) {
+  const d = new Date(ms);
+  return faDigits(String(d.getHours()).padStart(2, '0') + ':' +
+    String(d.getMinutes()).padStart(2, '0'));
+}
+function startFavTimer() {
+  stopFavTimer();
+  const chk = document.getElementById('fav-auto');
+  if (!chk || !chk.checked) return;
+  favRefreshOnce();
+  FAV_STATE.timer = setInterval(favRefreshOnce, FAV_INTERVAL_MS);
+}
+function stopFavTimer() {
+  if (FAV_STATE.timer) { clearInterval(FAV_STATE.timer); FAV_STATE.timer = null; }
+}
+function initFavs() {
+  if (!document.getElementById('fav-list')) return;
+  renderFavs();
+  const chk = document.getElementById('fav-auto');
+  if (chk) chk.addEventListener('change', () => {
+    if (chk.checked) { startFavTimer(); toast('به‌روزرسانی خودکار هر ۲ دقیقه فعال شد'); }
+    else { stopFavTimer(); toast('به‌روزرسانی خودکار متوقف شد'); }
+  });
+  /* refresh when tab becomes visible (mobile PWA behavior) */
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && document.getElementById('view-favorites').classList.contains('active')
+      && chk && chk.checked) favRefreshOnce();
+  });
+  startFavTimer();
+}
+window.__TY.initFavs = initFavs;
+window.__TY.toggleFav = toggleFav;
+window.__TY.isFav = isFav;
+
+/* ============================================================
+   کرایه آنلاین اسنپ / تپسی — ماژول استعلام زنده
+   API-ها از پروژه‌های open-source مهندسی معکوس شدند:
+   - اسنپ:  POST app.snapp.taxi/api/api-base/v2/passenger/newprice/s/6/0
+   - تپسی:  POST api.tapsi.cab/api/v2.4/ride/preview
+   هر دو سرویس API عمومی بی‌احراز ندارند (تست زنده: 403/401)؛
+   توکن شخصی مسافر لازم است و فقط روی دستگاه کاربر می‌ماند.
+   یافته‌های تست زنده:
+   - تپسی CORS آزاد (*) → استعلام مستقیم از اپ تک‌فایل کار می‌کند.
+     هدر Cookie در fetch ممنوع است و credentials:'include' با
+     allow-origin:* تضاد دارد → فقط x-authorization.
+   - اسنپ بدون هدر CORS → از مرورگر ناممکن؛ fallback وب‌اپ رسمی.
+   ============================================================ */
+const FARE_API = {
+  snapp: 'https://app.snapp.taxi/api/api-base/v2/passenger/newprice/s/6/0',
+  tapsi: 'https://api.tapsi.cab/api/v2.4/ride/preview',
+};
+function rideTokens() {
+  try { return JSON.parse(localStorage.getItem('ty_ride_tokens') || '{}') || {}; }
+  catch (e) { return {}; }
+}
+function saveRideToken(kind, val) {
+  const t = rideTokens();
+  t[kind] = String(val || '').trim();
+  localStorage.setItem('ty_ride_tokens', JSON.stringify(t));
+}
+function clearRideToken(kind) {
+  const t = rideTokens(); delete t[kind];
+  localStorage.setItem('ty_ride_tokens', JSON.stringify(t));
+}
+async function snappLiveFare(oLat, oLng, dLat, dLng) {
+  const tok = rideTokens().snapp;
+  if (!tok) return { err: 'no-token' };
+  let r;
+  try {
+    r = await fetch(FARE_API.snapp, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + tok },
+      body: JSON.stringify({
+        points: [{ lat: +oLat, lng: +oLng }, { lat: +dLat, lng: +dLng }, null],
+        round_trip: false, service_types: [1, 2], priceriderecom: false,
+      }),
+    });
+  } catch (e) { return { err: 'cors' }; }
+  if (r.status === 401 || r.status === 403) return { err: 'unauthorized' };
+  if (!r.ok) return { err: 'http-' + r.status };
+  const j = await r.json();
+  if (j && j.status === 200 && j.data && j.data.prices) {
+    const eco = j.data.prices.find(p => String(p.type) === '1') || j.data.prices[0];
+    if (eco && eco.final != null) return { toman: Math.round(eco.final / 10) };
+  }
+  return { err: 'bad-shape' };
+}
+async function tapsiLiveFare(oLat, oLng, dLat, dLng) {
+  const tok = rideTokens().tapsi;
+  if (!tok) return { err: 'no-token' };
+  const pad = v => Number(v).toFixed(7);
+  let r;
+  try {
+    r = await fetch(FARE_API.tapsi, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-agent': 'v2.2|passenger|WEBAPP|6.1.4||5.0',
+        'x-authorization': tok,
+      },
+      body: JSON.stringify({
+        origin: { latitude: +pad(oLat), longitude: +pad(oLng) },
+        destinations: [{ latitude: +pad(dLat), longitude: +pad(dLng) }],
+        hasReturn: false, waitingTime: 0, gateway: 'CAB', initiatedVia: 'WEB',
+      }),
+    });
+  } catch (e) { return { err: 'net' }; }
+  if (r.status === 401 || r.status === 403) return { err: 'unauthorized' };
+  if (!r.ok) return { err: 'http-' + r.status };
+  const j = await r.json();
+  if (j && j.result === 'OK' && j.data && j.data.categories) {
+    const normal = j.data.categories.find(c => c.key === 'NORMAL');
+    const svc = normal && normal.services && normal.services.find(s => s.key === 'STANDARD');
+    if (svc && svc.prices && svc.prices[0] && svc.prices[0].passengerShare != null) {
+      const p = svc.prices[0];
+      return { toman: Math.round(p.passengerShare), discount: Math.round(p.discount || 0) };
+    }
+  }
+  return { err: 'bad-shape' };
+}
+async function rideLiveFares(oLat, oLng, dLat, dLng) {
+  const [s, t] = await Promise.all([
+    snappLiveFare(oLat, oLng, dLat, dLng).catch(e => ({ err: String(e.message || e) })),
+    tapsiLiveFare(oLat, oLng, dLat, dLng).catch(e => ({ err: String(e.message || e) })),
+  ]);
+  return { snapp: s, tapsi: t };
+}
+/* refreshable price row — goes inside any taxi card */
+function ridePriceRow(container, oLat, oLng, dLat, dLng, est) {
+  const row = el('div', 'fare-live-row');
+  row.innerHTML =
+    `<span class="fl-label">کرایه آنلاین:</span>
+     <button class="chip fl-btn" data-p="snapp">اسنپ: <b class="v" data-v="snapp">—</b> ↻</button>
+     <button class="chip fl-btn" data-p="tapsi">تپسی: <b class="v" data-v="tapsi">—</b> ↻</button>
+     <span class="fl-note"></span>`;
+  const note = row.querySelector('.fl-note');
+  const setV = (p, txt, ok) => {
+    const b = row.querySelector('[data-v="' + p + '"]');
+    b.textContent = txt;
+    b.closest('.fl-btn').classList.toggle('ok', !!ok);
+  };
+  const refresh = async () => {
+    const toks = rideTokens();
+    if (!toks.snapp && !toks.tapsi) {
+      note.textContent = 'بدون توکن — عدد «برآورد آفلاین» است. برای قیمت واقعی، توکن شخصی را در تنظیمات وارد کنید.';
+      setV('snapp', 'برآورد ' + faDigits(est.mid.toLocaleString('fa-IR')), false);
+      setV('tapsi', 'برآورد ' + faDigits(est.mid.toLocaleString('fa-IR')), false);
+      return;
+    }
+    row.classList.add('loading');
+    const r = await rideLiveFares(oLat, oLng, dLat, dLng);
+    row.classList.remove('loading');
+    for (const p of ['snapp', 'tapsi']) {
+      const res = r[p];
+      if (res && res.toman != null) {
+        let txt = faDigits(res.toman.toLocaleString('fa-IR')) + ' ت';
+        if (res.discount) txt += ' (با تخفیف ' + faDigits((res.toman + res.discount).toLocaleString('fa-IR')) + ')';
+        setV(p, txt, true);
+      } else if (res && res.err === 'no-token') {
+        setV(p, '—', false);
+      } else if (res && res.err === 'unauthorized') {
+        setV(p, 'توکن منقضی', false);
+        note.textContent = 'توکن ' + (p === 'snapp' ? 'اسنپ' : 'تپسی') + ' منقضی/نامعتبر است — از تنظیمات دوباره بگیرید.';
+      } else if (res && res.err === 'cors') {
+        setV(p, 'برآورد آفلاین', false);
+        note.textContent = 'API اسنپ از مرورگر قابل استعلام نیست (بدون CORS). برای قیمت واقعی اسنپ، دکمه «اسنپ» را بزنید.';
+      } else {
+        setV(p, 'خطا', false);
+        note.textContent = 'استعلام آنلاین ناموفق (شبکه) — عدد «برآورد آفلاین» نمایش داده می‌شود.';
+      }
+    }
+    if (!note.textContent) note.textContent = 'قیمت لحظه‌ای هر دو سرویس ✓ (تومان)';
+  };
+  row.querySelectorAll('.fl-btn').forEach(b =>
+    b.addEventListener('click', e => { e.stopPropagation(); refresh(); }));
+  refresh();
+  container.appendChild(row);
+  return row;
+}
 
 'use strict';
 /* ================= تهران‌یاب — UI + map ================= */
@@ -1174,6 +1808,31 @@ $('#btn-gps').addEventListener('click', e => {
   }, { enableHighAccuracy: true, timeout: 12000 });
 });
 
+/* ---------- ride-hail tokens (settings) ---------- */
+function initRideTokenUI() {
+  const fill = () => {
+    const t = rideTokens();
+    const s = $('#tok-snapp'), p = $('#tok-tapsi');
+    if (s) s.value = t.snapp || '';
+    if (p) p.value = t.tapsi || '';
+  };
+  fill();
+  $('#btn-tok-snapp') && $('#btn-tok-snapp').addEventListener('click', () => {
+    saveRideToken('snapp', $('#tok-snapp').value);
+    toast(rideTokens().snapp ? 'توکن اسنپ ذخیره شد ✓ (دکمه ↻ روی کارت‌های تاکسی)' : 'خالی — ذخیره نشد');
+  });
+  $('#btn-tok-tapsi') && $('#btn-tok-tapsi').addEventListener('click', () => {
+    saveRideToken('tapsi', $('#tok-tapsi').value);
+    toast(rideTokens().tapsi ? 'توکن تپسی ذخیره شد ✓ (دکمه ↻ روی کارت‌های تاکسی)' : 'خالی — ذخیره نشد');
+  });
+  $('#btn-tok-snapp-del') && $('#btn-tok-snapp-del').addEventListener('click', () => {
+    clearRideToken('snapp'); fill(); toast('توکن اسنپ حذف شد');
+  });
+  $('#btn-tok-tapsi-del') && $('#btn-tok-tapsi-del').addEventListener('click', () => {
+    clearRideToken('tapsi'); fill(); toast('توکن تپسی حذف شد');
+  });
+}
+
 /* ---------- date/time ---------- */
 function initDateTime() {
   const now = new Date();
@@ -1183,8 +1842,7 @@ function initDateTime() {
 }
 function chosenStart() {
   const [h, m] = $('#inp-time').value.split(':').map(Number);
-  const d = new Date($('#inp-date').value + 'T00:00:00');
-  return (h || 0) * 60 + (m || 0) + (d.getTime() ? 0 : 0);
+  return (h || 0) * 60 + (m || 0);
 }
 function chosenDay() {
   const d = new Date($('#inp-date').value + 'T12:00:00');
@@ -1293,11 +1951,13 @@ function taxiCard() {
     <div class="taxi-fare">برآورد کرایه: <b>${faDigits(est.mid.toLocaleString('fa-IR'))}</b> تومان
       <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))} تا ${faDigits(est.high.toLocaleString('fa-IR'))} — قیمت‌گذاری پویا)</span>
       ${transitFare != null ? ` · حمل‌ونقل عمومی همین مسیر: <b>${faDigits(transitFare.toLocaleString('fa-IR'))} تومان</b>` : ''}</div>
+    <div class="taxi-live"></div>
     <div class="taxi-links">
-      <a class="chip" href="https://snapp.ir/apps/ride-hailing?origin=${c1[1]},${c1[0]}&destination=${c2[1]},${c2[0]}" target="_blank" rel="noopener">اسنپ 🚗</a>
-      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی 🚕</a>
-      <span class="taxi-note">درخواست با مختصات پیش‌فرض در اپ اصلی — قیمت نهایی در اپ نمایش داده می‌شود.</span>
+      <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${c2[1]}&dlng=${c2[0]}" target="_blank" rel="noopener">اسنپ 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${c1[1]},${c1[0]}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی 🚕</a>
+      <span class="taxi-note">برآورد آفلاین بر پایه فرمول رسمی؛ با دکمه ↻ قیمت لحظه‌ای (با توکن شخصی) گرفته می‌شود.</span>
     </div>`;
+  ridePriceRow(card.querySelector('.taxi-live'), c1[1], c1[0], c2[1], c2[0], est);
   return card;
 }
 
@@ -1368,11 +2028,57 @@ function firstMileCard(o) {
         · برآورد <b>${faDigits(est.mid.toLocaleString('fa-IR'))}</b> تومان
         <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))}–${faDigits(est.high.toLocaleString('fa-IR'))})</span></div>
     </div>
+    <div class="taxi-live"></div>
     <div class="taxi-links">
-      <a class="chip" href="https://snapp.ir/apps/ride-hailing?origin=${c1[1]},${c1[0]}&destination=${board.lat},${board.lon}" target="_blank" rel="noopener">درخواست اسنپ 🚗</a>
-      <a class="chip" href="https://app.tapsi.ir/index.html?pickup=${c1[1]},${c1[0]}&drop=${board.lat},${board.lon}" target="_blank" rel="noopener">درخواست تپسی 🚕</a>
-      <span class="taxi-note">با ${faDigits(tMin)} دقیقه صرفه‌جویی نسبت به پیاده‌روی${tMin >= walkMin ? '' : ''} — مقصد از پیش روی ایستگاه تنظیم شده.</span>
+      <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${board.lat}&dlng=${board.lon}" target="_blank" rel="noopener">اسنپ تا ایستگاه 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${c1[1]},${c1[0]}&drop=${board.lat},${board.lon}" target="_blank" rel="noopener">تپسی تا ایستگاه 🚕</a>
+      <span class="taxi-note">با ${faDigits(tMin)} دقیقه صرفه‌جویی نسبت به پیاده‌روی — مقصد از پیش روی ایستگاه تنظیم شده.</span>
     </div>`;
+  ridePriceRow(card.querySelector('.taxi-live'), c1[1], c1[0], board.lat, board.lon, est);
+  return card;
+}
+
+/* last-mile: from the final transit stop to the user's destination */
+function lastMileCard(o) {
+  if (!o || !o.legs.length) return null;
+  const c2 = nodeCoord(state.dest);
+  if (!c2) return null;
+  const vehLegs = o.legs.filter(L => L.type !== 'walk');
+  const lastVeh = vehLegs[vehLegs.length - 1];
+  if (!lastVeh) return null;
+  let alight = null;
+  if (lastVeh.type === 'bus') {
+    const codes = lastVeh.codes || [];
+    alight = B.byCode.get(codes[codes.length - 1]);
+  } else {
+    const ids = lastVeh.ids || [];
+    alight = M.byId.get(ids[ids.length - 1]);
+  }
+  if (!alight) return null;
+  const walkLegs = o.legs.filter(L => L.type === 'walk');
+  const lastWalk = walkLegs[walkLegs.length - 1];
+  const dWalk = lastWalk ? (lastWalk.meters || 0) : 0;
+  if (dWalk < 300) return null;
+  const walkMin = Math.round(lastWalk ? lastWalk.min : 0);
+  const dTaxi = hav(c2[1], c2[0], alight.lat, alight.lon);
+  const roadKm = dTaxi * 1.35 / 1000;
+  const tMin = Math.max(3, Math.round(roadKm / 25 * 60 + 2));
+  const est = rideHailEstimate(roadKm, tMin);
+  const card = el('div', 'taxi-card last-mile');
+  card.innerHTML = `<div class="taxi-head"><span class="t">🚕 از آخرین ایستگاه تا مقصد (تاکسی اینترنتی)</span></div>
+    <div class="fm-station">ایستگاه پیاده‌شدن: <b>${escapeHtml(alight.name)}</b> (${lastVeh.type === 'bus' ? '🚌 اتوبوس' : '🚇 مترو'})</div>
+    <div class="fm-compare">
+      <div class="fm-row">🚶 پیاده‌روی تا مقصد: <b>${faDigits(Math.round(dWalk))} متر</b> · ${faDigits(walkMin)} دقیقه</div>
+      <div class="fm-row">🚗 اسنپ/تپسی: <b>${faDigits((roadKm).toFixed(1))} کیلومتر</b> · ${faDigits(tMin)} دقیقه
+        · برآورد <b>${faDigits(est.mid.toLocaleString('fa-IR'))}</b> تومان
+        <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))}–${faDigits(est.high.toLocaleString('fa-IR'))})</span></div>
+    </div>
+    <div class="taxi-live"></div>
+    <div class="taxi-links">
+      <a class="chip" href="https://app.snapp.taxi/?lat=${alight.lat}&lng=${alight.lon}&dlat=${c2[1]}&dlng=${c2[0]}" target="_blank" rel="noopener">اسنپ تا مقصد 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${alight.lat},${alight.lon}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی تا مقصد 🚕</a>
+    </div>`;
+  ridePriceRow(card.querySelector('.taxi-live'), alight.lat, alight.lon, c2[1], c2[0], est);
   return card;
 }
 function legPoints(L) {
@@ -1420,6 +2126,8 @@ function renderResults(msTaken, note) {
   renderTimeline(state.options[0]);
   const fm = firstMileCard(state.options[0]);
   if (fm) box.appendChild(fm);
+  const lm = lastMileCard(state.options[0]);
+  if (lm) box.appendChild(lm);
   const tx = taxiCard();
   if (tx) box.appendChild(tx);
   if (msTaken > 60) toast('زمان محاسبه: ' + faDigits(msTaken) + ' میلی‌ثانیه');
@@ -1602,17 +2310,6 @@ async function refreshETAInto(etaBox, target) {
 }
 
 /* render one live-ETA fetch into a box (used by button + auto refresh) */
-async function refreshETAInto(etaBox, target) {
-  etaBox.innerHTML = '<div class="eta-loading">در حال دریافت…</div>';
-  const res = await fetchLiveETA(target);
-  etaBox.innerHTML = '';
-  if (!res || !res.length) {
-    etaBox.innerHTML = '<div class="eta-loading">زمان زنده‌ای گزارش نشد (شاید خارج سرویس یا آفلاین هستید)</div>';
-    return;
-  }
-  res.forEach(r => etaBox.appendChild(r));
-}
-
 /* ================= استعلام زمان رسیدن اتوبوس =================
    Three channels, one panel (by stop number OR map pick):
    1) آنلاین  — irantracking BusStopETA (live)
@@ -2022,13 +2719,25 @@ function legEndpointCoord(o, L, which) {
   }
 }
 function epCoord(w) {
-  if (w.kind === 'point') return null;
-  if (w.kind === 'metro') { const s = M.list.find(x => x.name === w.name); return s ? [s.lon, s.lat] : null; }
-  const s = B.list.find(x => x.name === w.name); return s ? [s.lon, s.lat] : null;
+  if (w.kind === 'point') {
+    /* for the direct-walk option the endpoints ARE the od points */
+    const st = walkFromContext(w);
+    return st || null;
+  }
+  if (w.kind === 'metro') { const s = stByName(M.list, w.name); return s ? [s.lon, s.lat] : null; }
+  const s = stByName(B.list, w.name); return s ? [s.lon, s.lat] : null;
+}
+/* find station by name, resolving duplicates: prefer a station whose id/code appears in the current route leg */
+function stByName(list, name, near) {
+  const hits = list.filter(x => x.name === name);
+  if (!hits.length) return null;
+  if (hits.length === 1 || !near) return hits[0];
+  return hits.reduce((best, h) =>
+    hav(h.lat, h.lon, near[1], near[0]) < hav(best.lat, best.lon, near[1], near[0]) ? h : best);
 }
 function stopCoord(L, name) {
-  if (L.type === 'metro') { const s = M.list.find(x => x.name === name); return s ? [s.lon, s.lat] : null; }
-  const s = B.list.find(x => x.name === name); return s ? [s.lon, s.lat] : null;
+  if (L.type === 'metro') { const s = stByName(M.list, name); return s ? [s.lon, s.lat] : null; }
+  const s = stByName(B.list, name); return s ? [s.lon, s.lat] : null;
 }
 
 /* ---------- pan/zoom ---------- */
@@ -2148,11 +2857,14 @@ $('#btn-reset-settings').addEventListener('click', () => {
 /* ---------- init ---------- */
 function init() {
   initDateTime();
+  initRideTokenUI();
   updateODFields();
   buildMapBase();
   setPickMode('origin');
   syncTimeMode();
   renderSaved();
+  if (window.__TY.initLinesView) window.__TY.initLinesView();
+  if (window.__TY.initFavs) window.__TY.initFavs();
   $('#data-info').innerHTML =
     `ایستگاه مترو: <b>${faDigits(M.list.length)}</b> · خط/شاخه مترو: <b>${faDigits(DATA.metro.lines.length)}</b>` +
     ` · ایستگاه اتوبوس: <b>${faDigits(B.list.length)}</b> · مسیر اتوبوس: <b>${faDigits(DATA.bus.routes.length)}</b>` +
@@ -2190,6 +2902,15 @@ window.__TY.test = {
   get timemode() { return TIME_MODE; },
   setTimemode(v) { TIME_MODE = v; localStorage.setItem('ty_timemode', v); syncTimeMode(); },
 };
+
+/* point-kind walk endpoints: fall back to current od coordinates */
+function walkFromContext(w) {
+  if (w.name === 'موقعیت شما' && state.origin && state.origin.kind === 'point')
+    return [state.origin.lon, state.origin.lat];
+  if (w.name === 'مقصد' && state.dest && state.dest.kind === 'point')
+    return [state.dest.lon, state.dest.lat];
+  return null;
+}
 
 </script>
 </body>
