@@ -102,6 +102,13 @@ public class MainActivity extends Activity {
         web.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         web.loadUrl("file:///android_asset/index.html");
 
+        /* after first paint, swap the splash theme's window background to the
+           plain navy color so back-navigation/splash doesn't flash again */
+        web.postDelayed(() -> runOnUiThread(() -> {
+            getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(0xFF0B1220));
+        }), 450);
+
         if (!hasLocationPermission()) {
             requestPermissions(new String[]{
                     Manifest.permission.ACCESS_FINE_LOCATION,
