@@ -139,8 +139,11 @@ function planRoute(origin, dest, opts) {
              remainder of the cycle (bounded 1..headway), instead of the old
              flat gap/2 which underestimated waits right after a departure. */
           const headway = Math.max(3, tt.gap);
-          const phase = ((t - tt.first) / headway) % 1;
-          const waitMin = Math.max(1, Math.round(headway * (phase < 0 ? 0.5 : 1 - phase)));
+          /* قبل از اولین سرویس روز: صرفاً تا first bus صبر کن؛ در طول سرویس:
+             wait = باقیمانده‌ی چرخه‌ی سرفاصله (فاز = جایگاه فعلی بین دو اتوبوس) */
+          const waitMin = t < tt.first
+            ? Math.max(1, Math.round(tt.first - t))
+            : Math.max(1, Math.round(headway * (1 - (((t - tt.first) / headway) % 1))));
           board = true;
           depT = t + waitMin;
           newT = depT + segMin;

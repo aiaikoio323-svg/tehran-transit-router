@@ -284,3 +284,23 @@ body{min-height:100dvh; overscroll-behavior-y:none}
 .livebus-status.sim{color:#f2b837; border:1px solid #f2b83755}
 .livebus-status.off{color:var(--muted)}
 @media (max-width:640px){ .livebus-panel{top:50px; left:8px; right:8px; padding:7px} }
+
+/* nearbystops.js — ایستگاه‌های نزدیک من */
+.nb-card .nb-controls{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px}
+.nb-item{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:10px; margin-bottom:9px}
+.nb-head{display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap}
+.nb-name{font-weight:700; font-size:.9rem}
+.nb-code{font-size:.7rem; color:var(--muted); background:var(--bg); border:1px solid var(--line);
+  border-radius:6px; padding:1px 6px; margin-inline-start:5px}
+.nb-dist{font-size:.75rem; color:var(--muted); white-space:nowrap}
+.nb-lines{margin:6px 0 2px; line-height:2}
+.nb-actions{display:flex; gap:6px; flex-wrap:wrap; margin-top:7px}
+.nb-eta-box{margin-top:8px}
+.nb-sms{margin-top:8px; display:flex; flex-direction:column; gap:6px}
+.nb-sms-row{display:flex; gap:6px; flex-wrap:wrap}
+.nb-sms-row .chip{flex:1; min-width:140px}
+.linebadge.brt{outline:2px solid #37c9f066}
+@media (max-width:640px){ .nb-head{flex-direction:column; align-items:flex-start} }
+
+.quick-row{display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 2px}
+.quick-row .chip{flex:1; min-width:180px}

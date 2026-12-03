@@ -1124,6 +1124,7 @@ function svgToLonLat(e) {
 }
 function onMapTap(e) {
   const ll = svgToLonLat(e); if (!ll) return;
+  if (state.pick === 'nearby') { nbHandleMapPick(ll.lat, ll.lon); return; }
   if (state.pick === 'query') { mapPickToQuery(ll.lat, ll.lon); return; }
   setOD(state.pick, { kind:'point', lat: ll.lat, lon: ll.lon,
     label: `نقطه نقشه (${ll.lat.toFixed(4)}، ${ll.lon.toFixed(4)})` });
@@ -1177,6 +1178,16 @@ function init() {
   if (window.__TY.initLinesView) window.__TY.initLinesView();
   if (window.__TY.initFavs) window.__TY.initFavs();
   if (typeof buildLiveBusPanel === 'function') { ensureLiveBusLayer(); buildLiveBusPanel(); }
+  if (typeof initNearbyStops === 'function') {
+    initNearbyStops();
+    const nbBtn = $('#btn-nearby');
+    if (nbBtn) nbBtn.addEventListener('click', () => {
+      const card = $('#nb-card');
+      if (card) { card.classList.remove('hidden'); card.scrollIntoView({ behavior:'smooth', block:'nearest' }); }
+      if (!NB.rows.length) nbLocate();
+      else toast('کارت ایستگاه‌های نزدیک — برای نقطه‌ی جدید دکمه GPS یا نقشه را بزنید');
+    });
+  }
   $('#data-info').innerHTML =
     `ایستگاه مترو: <b>${faDigits(M.list.length)}</b> · خط/شاخه مترو: <b>${faDigits(DATA.metro.lines.length)}</b>` +
     ` · ایستگاه اتوبوس: <b>${faDigits(B.list.length)}</b> · مسیر اتوبوس: <b>${faDigits(DATA.bus.routes.length)}</b>` +

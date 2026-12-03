@@ -30,6 +30,12 @@
   /* S5: no-service at 3am */
   var s5 = plan({ kind: 'point', lat: 35.7450, lon: 51.4950 },
                 { kind: 'point', lat: 35.6712, lon: 51.4137 }, 180);
-  out.s5 = s5 ? 'route found at 3am?!' : 'no service (correct)';
+  /* BRT corridors (903/904/907/908/910) run 24h (tt first=0) → a 3am route
+     via night BRT is legitimate; assert it's bus-only BRT, not metro */
+  out.s5 = s5
+    ? { via: s5.legs.filter(function(l){ return l.type === 'bus'; })
+        .map(function(l){ return DATA.bus.routes[l.routeIdx][1]; }).join('+'),
+        anyMetro: s5.legs.some(function(l){ return l.type === 'metro'; }) }
+    : 'no service';
   return JSON.stringify(out);
 })()
