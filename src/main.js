@@ -264,8 +264,8 @@ function taxiCard() {
       ${transitFare != null ? ` · حمل‌ونقل عمومی همین مسیر: <b>${faDigits(transitFare.toLocaleString('fa-IR'))} تومان</b>` : ''}</div>
     <div class="taxi-live"></div>
     <div class="taxi-links">
-      <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${c2[1]}&dlng=${c2[0]}" target="_blank" rel="noopener">اسنپ 🚗</a>
-      <a class="chip" href="https://app.tapsi.cab?pickup=${c1[1]},${c1[0]}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی 🚕</a>
+      <a class="chip" href="https://app.snapp.taxi/?lat=${r5(c1[1])}&lng=${r5(c1[0])}&dlat=${r5(c2[1])}&dlng=${r5(c2[0])}" target="_blank" rel="noopener">اسنپ 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${r5(c1[1])},${r5(c1[0])}&drop=${r5(c2[1])},${r5(c2[0])}" target="_blank" rel="noopener">تپسی 🚕</a>
       <span class="taxi-note">برآورد آفلاین بر پایه فرمول رسمی؛ با دکمه ↻ قیمت لحظه‌ای (با توکن شخصی) گرفته می‌شود.</span>
     </div>`;
   ridePriceRow(card.querySelector('.taxi-live'), c1[1], c1[0], c2[1], c2[0], est);
@@ -341,8 +341,8 @@ function firstMileCard(o) {
     </div>
     <div class="taxi-live"></div>
     <div class="taxi-links">
-      <a class="chip" href="https://app.snapp.taxi/?lat=${c1[1]}&lng=${c1[0]}&dlat=${board.lat}&dlng=${board.lon}" target="_blank" rel="noopener">اسنپ تا ایستگاه 🚗</a>
-      <a class="chip" href="https://app.tapsi.cab?pickup=${c1[1]},${c1[0]}&drop=${board.lat},${board.lon}" target="_blank" rel="noopener">تپسی تا ایستگاه 🚕</a>
+      <a class="chip" href="https://app.snapp.taxi/?lat=${r5(c1[1])}&lng=${r5(c1[0])}&dlat=${r5(board.lat)}&dlng=${r5(board.lon)}" target="_blank" rel="noopener">اسنپ تا ایستگاه 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${r5(c1[1])},${r5(c1[0])}&drop=${r5(board.lat)},${r5(board.lon)}" target="_blank" rel="noopener">تپسی تا ایستگاه 🚕</a>
       <span class="taxi-note">با ${faDigits(tMin)} دقیقه صرفه‌جویی نسبت به پیاده‌روی — مقصد از پیش روی ایستگاه تنظیم شده.</span>
     </div>`;
   ridePriceRow(card.querySelector('.taxi-live'), c1[1], c1[0], board.lat, board.lon, est);
@@ -386,8 +386,8 @@ function lastMileCard(o) {
     </div>
     <div class="taxi-live"></div>
     <div class="taxi-links">
-      <a class="chip" href="https://app.snapp.taxi/?lat=${alight.lat}&lng=${alight.lon}&dlat=${c2[1]}&dlng=${c2[0]}" target="_blank" rel="noopener">اسنپ تا مقصد 🚗</a>
-      <a class="chip" href="https://app.tapsi.cab?pickup=${alight.lat},${alight.lon}&drop=${c2[1]},${c2[0]}" target="_blank" rel="noopener">تپسی تا مقصد 🚕</a>
+      <a class="chip" href="https://app.snapp.taxi/?lat=${r5(alight.lat)}&lng=${r5(alight.lon)}&dlat=${r5(c2[1])}&dlng=${r5(c2[0])}" target="_blank" rel="noopener">اسنپ تا مقصد 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${r5(alight.lat)},${r5(alight.lon)}&drop=${r5(c2[1])},${r5(c2[0])}" target="_blank" rel="noopener">تپسی تا مقصد 🚕</a>
     </div>`;
   ridePriceRow(card.querySelector('.taxi-live'), alight.lat, alight.lon, c2[1], c2[0], est);
   return card;
@@ -398,13 +398,40 @@ function legPoints(L) {
     .map(s => [s.lon, s.lat]);
   return (L.ids || []).map(id => M.byId.get(id)).filter(Boolean).map(s => [s.lon, s.lat]);
 }
+/* کارت جایگزین برای «مسیر یافت نشد»: تاکسی کامل + پیاده تا ایستگاه زنده نزدیک مبدأ */
+function noRouteAltCard() {
+  const c1 = nodeCoord(state.origin), c2 = nodeCoord(state.dest);
+  if (!c1 || !c2) return null;
+  const d = hav(c1[1], c1[0], c2[1], c2[0]);
+  const roadKm = d * 1.35 / 1000;
+  const min = Math.round(roadKm / 25 * 60 + 3);
+  const est = rideHailEstimate(roadKm, min);
+  const card = el('div', 'taxi-card alt-card');
+  card.innerHTML = `<div class="taxi-head"><span class="t">🚗 گزینه جایگزین: تاکسی / اسنپ / تپسی</span></div>
+    <div class="taxi-meta">مسافت جاده‌ای حدود ${faDigits(roadKm.toFixed(1))} کیلومتر · زمان تخمینی ${faDigits(min)} دقیقه (بدون احتساب ترافیک)</div>
+    <div class="taxi-fare">برآورد کرایه: <b>${faDigits(est.mid.toLocaleString('fa-IR'))}</b> تومان
+      <span class="fare-band">(بازه ${faDigits(est.low.toLocaleString('fa-IR'))} تا ${faDigits(est.high.toLocaleString('fa-IR'))} — قیمت‌گذاری پویا)</span></div>
+    <div class="taxi-live"></div>
+    <div class="taxi-links">
+      <a class="chip" href="https://app.snapp.taxi/?lat=${r5(c1[1])}&lng=${r5(c1[0])}&dlat=${r5(c2[1])}&dlng=${r5(c2[0])}" target="_blank" rel="noopener">اسنپ 🚗</a>
+      <a class="chip" href="https://app.tapsi.cab?pickup=${r5(c1[1])},${r5(c1[0])}&drop=${r5(c2[1])},${r5(c2[0])}" target="_blank" rel="noopener">تپسی 🚕</a>
+    </div>`;
+  ridePriceRow(card.querySelector('.taxi-live'), c1[1], c1[0], c2[1], c2[0], est);
+  return card;
+}
+/* گرد کردن مختصات دیپ‌لینک تا ۵ رقم (زیبایی URL) */
+function r5(v) { return +(Math.round(v * 1e5) / 1e5); }
+
 function renderResults(msTaken, note) {
   const box = $('#results'); box.innerHTML = '';
   if (!state.options.length) {
     box.appendChild(el('div', 'res-empty',
       note === 'no_service'
         ? 'با حمل‌ونقل عمومی نمی‌توان تا این ساعت به مقصد رسید.<br>ساعت رسیدن دیرتری را امتحان کنید، یا همین مسیر را در حالت «ساعت حرکت» ببینید.'
-        : 'مسیری با وسایل نقلیه عمومی یافت نشد.<br>شاید سرویس در این ساعت فعال نیست — ساعت دیگری را امتحان کنید، یا شعاع دسترسی را در تنظیمات بیشتر کنید.'));
+        : 'مسیری با وسایل نقلیه عمومی یافت نشد.<br>شاید سرویس در این ساعت فعال نیست یا مقصد خارج از پوشش شبکه است — ساعت دیگری را امتحان کنید، یا شعاع دسترسی را در تنظیمات بیشتر کنید.'));
+    /* جایگزین: تاکسی/اسنپ/تپسی + پیاده تا نزدیک‌ترین ایستگاه فعال */
+    const alt = noRouteAltCard();
+    if (alt) box.appendChild(alt);
     return;
   }
   /* arrival-mode note: latest departure for the desired arrival time */
